@@ -4,26 +4,53 @@
 
 Target: GTA SA Android 2.10 ARM64 with AML.
 
-## Implemented prototype pieces
-- AML plugin scaffold and ImGui in-game controls.
-- Screen-space snowfall using a fixed particle pool.
-- Adjustable snowfall density, flake size and wind.
-- Random snowstorm cycle: calm interval, wind-up warning, variable-intensity storm, and gradual fade-out.
-- In-game controls for random storm toggle, frequency, and strength; storms reuse the fixed particle pool.
-- Draggable translucent snowflake launcher.
-- Fixed-memory spatial snow-depth cache (4096 cells, 1 world-unit grid).
-- Camera-area world snow simulation is connected to the AML `processCameraEvent`; it updates a 14-world-unit radius around the active camera at a bounded 4 Hz cadence, using the GUI snowfall toggle and game timestep.
-- Random storm intensity now also scales the internal world snow accumulation rate (clamped multiplier), not only the screen-space particle effect.
-- Gradual accumulation/melting API and world-coordinate depth query.
-- Tire-track compression accepts the width of each individual tire; call separately for each wheel path.
-- Footprint compression uses independently supplied foot width, length and heading, so footprints need not use one fixed universal size.
-- No external texture files are required by this prototype; particles and launcher are drawn procedurally.
+## Project layout
 
-## Current storm behavior
-The random storm controller runs from the ImGui frame update and changes the existing screen-space snowfall density and wind. It does not yet change GTA world weather, visibility/fog, ambient audio, or physical snow accumulation. Storm timing and visual behavior require in-game testing on the target device.
+```
+DamzMods/
+└── PhysicalSnow/
+    ├── README.txt
+    └── Textures/
+        └── snow_surface.jpg
+```
 
-## Remaining world integration
-The camera-driven accumulation simulation now updates the internal snow-depth cache around the active camera, and the dynamic storm multiplier changes its accumulation rate. However, the cache is not yet rendered onto road/dirt-road geometry, trees, buildings, or vehicles. Visible tire tracks and footprints are also not connected to vehicle/ped movement. GTA ped models and vehicle wheel dimensions must be measured/read from their actual model data or runtime collision/wheel data and passed into the APIs. No fixed size is assumed for every vehicle or pedestrian. The model cache is bounded and not persistent across sessions. GTA ped models and vehicle wheel dimensions must be measured/read from their actual model data or runtime collision/wheel data and passed into the APIs. No fixed size is assumed for every vehicle or pedestrian. The model cache is bounded and not persistent across sessions.
+The runtime texture path is resolved from AML's Android game-files directory:
+`<game files>/DamzMods/PhysicalSnow/Textures/snow_surface.jpg`
+
+## Current implementation
+
+- AML plugin scaffold and ImGui controls.
+- Screen-space snowfall with a fixed particle pool and density/size/wind controls.
+- Fixed-memory 3D snow-depth cache.
+- Time-sliced collision sampling for upward-facing world surfaces and a small horizontal sample fan for side-facing surfaces.
+- RenderWare snow surface overlay using a tiled diffuse texture.
+- Surface overlay is drawn at frame end so later object rendering does not overwrite the overlay.
+- Surface patch storage and collision sampling are bounded to limit CPU and memory use.
+
+## Important limitations
+
+This is an integration prototype, not yet proof of complete city coverage. Collision sampling is local to the active camera and sparse; it cannot guarantee every road polygon, facade, roof, tree branch, or vehicle receives snow. Tree canopies and complex geometry need a dedicated geometry/material pass. The texture improves the appearance of patches but does not replace reliable surface discovery.
+
+Tire tracks, footprints, vehicle coverage, and weather storms are not part of this surface-coverage milestone and remain deferred until the basic surface overlay is visually verified in game.
+
+## Installing the texture asset
+
+Copy the included `DamzMods` folder into:
+
+`Android_unprotected/data/com.rockstargames.gtasa/files/`
+
+The final path must be:
+
+`Android_unprotected/data/com.rockstargames.gtasa/files/DamzMods/PhysicalSnow/Textures/snow_surface.jpg`
+
+Keep the directory and filename unchanged.
 
 ## Build
-Use the GitHub Actions workflow **Build Physical Snow AML ARM64** on branch `aml-plugin-integration`. A successful compile does not by itself confirm in-game loading or visual integration.
+
+Use GitHub Actions workflow **Build Physical Snow AML ARM64** on branch `aml-plugin-integration`.
+
+The workflow publishes two artifacts:
+- `PhysicalSnow-AML-Android-2.10-ARM64` — plugin library.
+- `PhysicalSnow-DamzMods-Assets` — the required external texture folder.
+
+A successful compile does not by itself confirm in-game loading or visual coverage. Check the AML log for the message confirming that the snow texture loaded.
