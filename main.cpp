@@ -244,6 +244,119 @@ bool CanHoldSnow(unsigned char surface) {
     }
 }
 
+
+CVector g_previousPedPosition{};
+CVector g_previousVehiclePosition{};
+bool g_havePreviousPedPosition = false;
+bool g_havePreviousVehiclePosition = false;
+float g_footstepDistance = 0.0f;
+
+void CompressNearbySnow(const CVector& contact, float radius, float amount) {
+    const float radiusSq = radius * radius;
+    for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
+        SnowSurfacePatch& patch = g_surfacePatches[i];
+        if (!patch.valid || patch.normal.z < 0.55f) continue;
+        const float dx = patch.center.x - contact.x;
+        const float dy = patch.center.y - contact.y;
+        const float dz = patch.center.z - contact.z;
+        if (std::fabs(dz) > 1.25f || dx * dx + dy * dy > radiusSq) continue;
+        const float distance = std::sqrt(dx * dx + dy * dy);
+        const float influence = 1.0f - std::min(1.0f, distance / radius);
+        patch.compression = std::min(1.0f, patch.compression + amount * influence);
+    }
+}
+
+bool FindContactSnowSurface(const CVector& position, CVector& outPoint) {
+    CVector start(position.x, position.y, position.z + 1.2f);
+    CColPoint hitPoint{};
+    CEntity* hitEntity = nullptr;
+    if (!CWorld::ProcessVerticalLine(start, position.z - 2.0f, hitPoint, hitEntity,
+                                    true, false, false, true, false, false, nullptr))
+        return false;
+    if (!CanHoldSnow(hitPoint.GetSurfaceTypeA())) return false;
+    const CVector& normal = hitPoint.GetNormal();
+    const CVector& point = hitPoint.GetPosition();
+    if (!std::isfinite(normal.z) || normal.z < 0.55f ||
+        !std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
+        return false;
+    outPoint = point;
+    return true;
+}
+
+void UpdateContactSnow(float dt) {
+    const float recovery = std::max(0.0f, dt) * 0.025f;
+    for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
+        SnowSurfacePatch& patch = g_surfacePatches[i];
+        if (patch.valid) patch.compression = std::max(0.0f, patch.compression - recovery);
+    }
+
+    CPlayerPed* ped = FindPlayerPed(0);
+    if (!ped) {
+        g_havePreviousPedPosition = false;
+        g_havePreviousVehiclePosition = false;
+        return;
+    }
+
+    CVehicle* vehicle = FindPlayerVehicle(0, false);
+    if (vehicle) {
+        const CVector current = vehicle->GetPosition();
+        if (g_havePreviousVehiclePosition) {
+            const float dx = current.x - g_previousVehiclePosition.x;
+            const float dy = current.y - g_previousVehiclePosition.y;
+            const float distance = std::sqrt(dx * dx + dy * dy);
+            const CVector forward = vehicle->GetForward();
+            const CVector right = vehicle->GetRight();
+            const int steps = std::max(1, std::min(12, static_cast<int>(std::ceil(distance / 0.35f))));
+            for (int step = 0; step <= steps; ++step) {
+                const float t = static_cast<float>(step) / static_cast<float>(steps);
+                const float x = g_previousVehiclePosition.x + dx * t;
+                const float y = g_previousVehiclePosition.y + dy * t;
+                for (int axle = -1; axle <= 1; axle += 2) {
+                    for (int side = -1; side <= 1; side += 2) {
+                        CVector wheel(x + forward.x * axle * 0.85f + right.x * side * 0.68f,
+                                      y + forward.y * axle * 0.85f + right.y * side * 0.68f,
+                                      current.z);
+                        CVector contact{};
+                        if (FindContactSnowSurface(wheel, contact))
+                            CompressNearbySnow(contact, 0.42f, 0.42f);
+                    }
+                }
+            }
+        }
+        g_previousVehiclePosition = current;
+        g_havePreviousVehiclePosition = true;
+        g_havePreviousPedPosition = false;
+        return;
+    }
+
+    const CVector current = ped->GetPosition();
+    if (g_havePreviousPedPosition) {
+        const float dx = current.x - g_previousPedPosition.x;
+        const float dy = current.y - g_previousPedPosition.y;
+        const float distance = std::sqrt(dx * dx + dy * dy);
+        if (distance > 0.0001f) {
+            g_footstepDistance += distance;
+            const float speed = std::sqrt(ped->m_vecMoveSpeed.x * ped->m_vecMoveSpeed.x +
+                                          ped->m_vecMoveSpeed.y * ped->m_vecMoveSpeed.y);
+            if (speed > 0.012f && g_footstepDistance >= 0.48f) {
+                const CVector forward = ped->GetForward();
+                const CVector right = ped->GetRight();
+                const float side = ((static_cast<int>(g_footstepDistance / 0.48f) & 1) ? 0.14f : -0.14f);
+                CVector foot(current.x - forward.x * 0.18f + right.x * side,
+                             current.y - forward.y * 0.18f + right.y * side,
+                             current.z);
+                CVector contact{};
+                if (FindContactSnowSurface(foot, contact))
+                    CompressNearbySnow(contact, 0.34f, 0.30f);
+                g_footstepDistance = std::fmod(g_footstepDistance, 0.48f);
+            }
+        }
+    }
+    g_previousPedPosition = current;
+    g_havePreviousPedPosition = true;
+    g_havePreviousVehiclePosition = false;
+}
+
 // Spread collision queries over several camera updates instead of issuing a
 // dense ray grid in one frame. Objects are sampled for tree/prop surfaces.
 void SampleGroundSnow(const CVector& cameraPosition, float dt) {
@@ -334,6 +447,7 @@ void UpdateWorldSnow(CCamera* camera) {
     g_worldSnowUpdateAccumulator = 0.0f;
     PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
     SampleGroundSnow(*position, updateDt);
+    UpdateContactSnow(updateDt);
 }
 
 } // namespace
