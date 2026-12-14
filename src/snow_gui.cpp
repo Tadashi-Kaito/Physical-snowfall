@@ -99,20 +99,17 @@ void Draw() {
         const ImVec2 q = ImGui::GetItemRectMax();
         const ImVec2 c((p.x + q.x) * 0.5f, (p.y + q.y) * 0.5f);
         ImDrawList* icon = ImGui::GetWindowDrawList();
-        const ImU32 glass = IM_COL32(20, 31, 45, 112);
-        const ImU32 rim = IM_COL32(205, 230, 245, 145);
-        const ImU32 snow = IM_COL32(235, 248, 255, 225);
+        const ImU32 glass = IM_COL32(20, 31, 45, 92);
+        const ImU32 rim = IM_COL32(205, 230, 245, 105);
         icon->AddCircleFilled(c, 19.0f, glass, 32);
-        icon->AddCircle(c, 19.0f, rim, 32, 1.2f);
+        icon->AddCircle(c, 19.0f, rim, 32, 1.0f);
 
-        // Clean six-point snow mark, without the old branch-heavy glyph.
-        for (int arm = 0; arm < 6; ++arm) {
-            const float a = 1.04719755f * arm;
-            const ImVec2 tip(c.x + std::cos(a) * 11.0f,
-                             c.y + std::sin(a) * 11.0f);
-            icon->AddLine(c, tip, snow, 1.8f);
-        }
-        icon->AddCircleFilled(c, 2.0f, snow, 12);
+        // Use the requested Unicode snowflake character as the launcher icon.
+        const char* snowflake = "\xE2\x9D\x84\xEF\xB8\x8F";
+        const ImVec2 textSize = ImGui::CalcTextSize(snowflake);
+        icon->AddText(ImVec2(c.x - textSize.x * 0.5f,
+                             c.y - textSize.y * 0.5f),
+                      IM_COL32(235, 248, 255, 235), snowflake);
     }
     ImGui::End();
 
