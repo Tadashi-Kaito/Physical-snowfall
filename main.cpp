@@ -6,6 +6,8 @@
 #include <plugin-sdk/game_sa/engine/World.h>
 #include <plugin-sdk/game_sa/enum/SurfaceType.h>
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
+#include <plugin-sdk/renderware/RwRender.h>
+#include <plugin-sdk/gta_base/DrawVertices.h>
 #include "include/physical_snow.h"
 #include "src/snow_gui.h"
 #include <algorithm>
@@ -14,6 +16,106 @@
 namespace {
 float g_worldSnowUpdateAccumulator = 0.0f;
 unsigned int g_surfaceSampleIndex = 0;
+
+struct SnowSurfacePatch {
+    CVector vertices[3]{};
+    CVector center{};
+    CVector normal{};
+    unsigned char surface = 0;
+    bool valid = false;
+};
+constexpr unsigned int kMaxSurfacePatches = 256;
+SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
+unsigned int g_nextSurfacePatch = 0;
+
+void RememberSurfacePatch(const CStoredCollPoly& poly, const CVector& center,
+                          const CVector& normal, unsigned char surface) {
+    if (!poly.m_bIsActual) return;
+    for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
+        SnowSurfacePatch& patch = g_surfacePatches[i];
+        if (!patch.valid || patch.surface != surface) continue;
+        const float dx = patch.center.x - center.x;
+        const float dy = patch.center.y - center.y;
+        const float dz = patch.center.z - center.z;
+        if (dx * dx + dy * dy + dz * dz < 1.0f) {
+            for (int v = 0; v < 3; ++v) patch.vertices[v] = poly.m_aMeshVertices[v];
+            patch.center = center;
+            patch.normal = normal;
+            return;
+        }
+    }
+    SnowSurfacePatch& patch = g_surfacePatches[g_nextSurfacePatch++ % kMaxSurfacePatches];
+    for (int v = 0; v < 3; ++v) patch.vertices[v] = poly.m_aMeshVertices[v];
+    patch.center = center;
+    patch.normal = normal;
+    patch.surface = surface;
+    patch.valid = true;
+}
+
+void DrawSnowSurfacePatches() {
+    RwIm3DVertex vertices[kMaxSurfacePatches * 3];
+    unsigned int count = 0;
+    const CVector& camera = TheCamera.GetPosition();
+    for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
+        const SnowSurfacePatch& patch = g_surfacePatches[i];
+        if (!patch.valid) continue;
+        const float dx = patch.center.x - camera.x;
+        const float dy = patch.center.y - camera.y;
+        const float dz = patch.center.z - camera.z;
+        if (dx * dx + dy * dy + dz * dz > 55.0f * 55.0f) continue;
+        const float depth = PhysicalSnow_GetWorldSnowDepth(patch.center.x, patch.center.y);
+        if (depth < 0.002f) continue;
+        const unsigned char alpha = static_cast<unsigned char>(
+            std::max(35.0f, std::min(225.0f, 35.0f + depth * 190.0f)));
+        for (int v = 0; v < 3; ++v) {
+            RwIm3DVertex& out = vertices[count++];
+            const CVector& p = patch.vertices[v];
+            out.x = p.x + patch.normal.x * 0.012f;
+            out.y = p.y + patch.normal.y * 0.012f;
+            out.z = p.z + patch.normal.z * 0.012f;
+            out.normal.x = patch.normal.x;
+            out.normal.y = patch.normal.y;
+            out.normal.z = patch.normal.z;
+            out.r = 238; out.g = 246; out.b = 255; out.a = alpha;
+            out.u = 0.0f; out.v = 0.0f;
+        }
+    }
+    if (count == 0) return;
+
+    RwRaster* oldTexture = nullptr;
+    RwBool oldZTest = TRUE, oldZWrite = TRUE, oldVertexAlpha = FALSE;
+    RwBlendFunction oldSrc = rwBLENDSRCALPHA, oldDst = rwBLENDINVSRCALPHA;
+    RwCullMode oldCull = rwCULLMODECULLBACK;
+    RwRenderStateGet(rwRENDERSTATETEXTURERASTER, &oldTexture);
+    RwRenderStateGet(rwRENDERSTATEZTESTENABLE, &oldZTest);
+    RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &oldZWrite);
+    RwRenderStateGet(rwRENDERSTATEVERTEXALPHAENABLE, &oldVertexAlpha);
+    RwRenderStateGet(rwRENDERSTATESRCBLEND, &oldSrc);
+    RwRenderStateGet(rwRENDERSTATEDESTBLEND, &oldDst);
+    RwRenderStateGet(rwRENDERSTATECULLMODE, &oldCull);
+
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATECULLMODE, (void*)rwCULLMODECULLNONE);
+
+    if (RwIm3DTransform(vertices, count, nullptr, rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA)) {
+        RwIm3DRenderPrimitive(rwPRIMTYPETRILIST);
+        RwIm3DEnd();
+    }
+
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, oldTexture);
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)(intptr_t)oldZTest);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)(intptr_t)oldZWrite);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)(intptr_t)oldVertexAlpha);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)(intptr_t)oldSrc);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)(intptr_t)oldDst);
+    RwRenderStateSet(rwRENDERSTATECULLMODE, (void*)(intptr_t)oldCull);
+}
+
 
 // Only surfaces that can reasonably retain snow are accepted. In particular,
 // water, vehicles, peds, glass and most small props are excluded.
@@ -94,9 +196,10 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         const float normalZ = hitPoint.GetNormal().z;
         if (!std::isfinite(normalZ) || normalZ < 0.55f) continue;
         const float exposure = std::max(0.0f, std::min(1.0f, normalZ));
-        PhysicalSnow_AccumulateSurface(hitPoint.GetPosition().x,
-                                       hitPoint.GetPosition().y,
-                                       dt, exposure);
+        const CVector& hitPosition = hitPoint.GetPosition();
+        const CVector& hitNormal = hitPoint.GetNormal();
+        PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, dt, exposure);
+        RememberSurfacePatch(storedPoly, hitPosition, hitNormal, hitPoint.GetSurfaceTypeA());
     }
 }
 
@@ -125,6 +228,7 @@ ON_MOD_LOAD() {
     logger->Info("Physical Snow AML plugin loading...");
     ImGui_ImplRenderWare_Init(SnowGui::Draw);
     Events::processCameraEvent += UpdateWorldSnow;
+    Events::roadsRenderEvent.after += DrawSnowSurfacePatches;
     Events::shutdownRwEvent += SnowGui::Shutdown;
     logger->Info("Physical Snow loaded; time-sliced ground collision sampler installed.");
 }
