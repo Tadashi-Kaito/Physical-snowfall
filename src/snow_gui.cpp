@@ -11,6 +11,7 @@ namespace {
     bool g_menu_open = true;
     float g_wind = 0.12f;
     float g_flake_scale = 1.0f;
+    bool g_launcher_dragged = false;
 
     // Fixed-size particle pool: no per-frame heap allocations.
     struct Flake { float x, y, speed, radius, drift, phase; };
@@ -41,7 +42,7 @@ namespace {
         if (width <= 1.0f || height <= 1.0f) return;
         if (!g_initialized) Initialize();
 
-        const float intensity = std::max(0.0f, std::min(1.0f, PhysicalSnow_GetSnowfall()));
+        const float intensity = std::max(0.0f, std::min(2.0f, PhysicalSnow_GetSnowfall()));
         const int active = static_cast<int>(std::max(0.0f, std::min(1.0f, intensity / 2.0f)) * kMaxFlakes);
         const float dt = std::max(0.0f, std::min(io.DeltaTime, 0.05f));
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
@@ -65,39 +66,50 @@ namespace {
 void Draw() {
     DrawSnowfall();
 
-    // Minimal draggable launcher: blank title bar is the drag handle;
-    // the only visible control is a small hand-drawn snowflake icon.
+    // Floating glass-style launcher: frameless, translucent and draggable.
     ImGui::SetNextWindowPos(ImVec2(18.0f, 82.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowBgAlpha(0.72f);
+    ImGui::SetNextWindowBgAlpha(0.0f);
     if (ImGui::Begin("##SnowLauncher", nullptr,
                      ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoTitleBar |
+                     ImGuiWindowFlags_NoBackground |
                      ImGuiWindowFlags_NoResize |
                      ImGuiWindowFlags_NoCollapse |
-                     ImGuiWindowFlags_NoScrollbar)) {
-        if (ImGui::Button("##snow_toggle", ImVec2(34.0f, 34.0f)))
-            g_menu_open = !g_menu_open;
+                     ImGuiWindowFlags_NoScrollbar |
+                     ImGuiWindowFlags_NoSavedSettings)) {
+        const ImVec2 buttonSize(42.0f, 42.0f);
+        ImGui::InvisibleButton("##snow_drag_toggle", buttonSize);
+        const bool active = ImGui::IsItemActive();
+        if (ImGui::IsItemActivated())
+            g_launcher_dragged = false;
+        if (active && ImGui::IsMouseDragging(0, 3.0f)) {
+            ImGui::SetWindowPos(ImGui::GetWindowPos() + ImGui::GetIO().MouseDelta);
+            g_launcher_dragged = true;
+        }
+        if (ImGui::IsItemDeactivated()) {
+            if (!g_launcher_dragged)
+                g_menu_open = !g_menu_open;
+            g_launcher_dragged = false;
+        }
 
         const ImVec2 p = ImGui::GetItemRectMin();
         const ImVec2 q = ImGui::GetItemRectMax();
         const ImVec2 c((p.x + q.x) * 0.5f, (p.y + q.y) * 0.5f);
-        const float r = 11.0f;
         ImDrawList* icon = ImGui::GetWindowDrawList();
-        const ImU32 snow = IM_COL32(225, 245, 255, 255);
+        const ImU32 glass = IM_COL32(20, 31, 45, 112);
+        const ImU32 rim = IM_COL32(205, 230, 245, 145);
+        const ImU32 snow = IM_COL32(235, 248, 255, 225);
+        icon->AddCircleFilled(c, 19.0f, glass, 32);
+        icon->AddCircle(c, 19.0f, rim, 32, 1.2f);
+
+        // Clean six-point snow mark, without the old branch-heavy glyph.
         for (int arm = 0; arm < 6; ++arm) {
             const float a = 1.04719755f * arm;
-            const float dx = std::cos(a), dy = std::sin(a);
-            const ImVec2 end(c.x + dx * r, c.y + dy * r);
-            icon->AddLine(c, end, snow, 2.0f);
-            const float bx = c.x + dx * r * 0.58f;
-            const float by = c.y + dy * r * 0.58f;
-            for (int side = -1; side <= 1; side += 2) {
-                const float ba = a + side * 0.72f;
-                icon->AddLine(ImVec2(bx, by),
-                              ImVec2(bx - std::cos(ba) * 5.0f,
-                                     by - std::sin(ba) * 5.0f),
-                              snow, 1.6f);
-            }
+            const ImVec2 tip(c.x + std::cos(a) * 11.0f,
+                             c.y + std::sin(a) * 11.0f);
+            icon->AddLine(c, tip, snow, 1.8f);
         }
+        icon->AddCircleFilled(c, 2.0f, snow, 12);
     }
     ImGui::End();
 
