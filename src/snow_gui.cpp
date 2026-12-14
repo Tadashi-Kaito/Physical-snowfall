@@ -1,6 +1,7 @@
 #include "snow_gui.h"
 #include "../include/physical_snow.h"
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
+#include <plugin-sdk/game_sa/other/Weather.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -9,7 +10,11 @@ namespace SnowGui {
 namespace {
     bool g_enabled = true;
     bool g_menu_open = false;
-    float g_wind = 0.12f;
+    float g_windX = 0.0f;
+    float g_weatherBlend = 0.0f;
+    float g_targetWeatherBlend = 0.0f;
+    float g_weatherPoll = 0.0f;
+    int g_weatherLabel = 0;
     float g_flake_scale = 1.0f;
     bool g_launcher_dragged = false;
     ImVec2 g_icon_center(39.0f, 103.0f);
@@ -35,23 +40,100 @@ namespace {
         g_initialized = true;
     }
 
+    enum WeatherLabel { WEATHER_LABEL_CLEAR = 0, WEATHER_LABEL_CLOUDY, WEATHER_LABEL_RAINY, WEATHER_LABEL_STORM, WEATHER_LABEL_FOGGY };
+
+    bool IsSnowWeather(int type) {
+        switch (type) {
+            case WEATHER_CLOUDY_LA:
+            case WEATHER_CLOUDY_SF:
+            case WEATHER_CLOUDY_VEGAS:
+            case WEATHER_CLOUDY_COUNTRYSIDE:
+            case WEATHER_RAINY_SF:
+            case WEATHER_RAINY_COUNTRYSIDE:
+            case WEATHER_FOGGY_SF:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    void UpdateGameWeather(float dt) {
+        g_weatherPoll += dt;
+        if (g_weatherPoll >= 0.5f) {
+            g_weatherPoll = 0.0f;
+
+            const int oldType = CWeather::OldWeatherType;
+            const int newType = CWeather::NewWeatherType;
+            const bool oldAllowed = IsSnowWeather(oldType);
+            const bool newAllowed = IsSnowWeather(newType);
+            const float transition = std::max(0.0f, std::min(1.0f, CWeather::InterpolationValue));
+            float weatherTarget = oldAllowed
+                ? (newAllowed ? 1.0f : 1.0f - transition)
+                : (newAllowed ? transition : 0.0f);
+
+            const float rain = std::max(0.0f, std::min(1.0f, CWeather::Rain));
+            const bool lightning = CWeather::LightningBurst || CWeather::LightningFlash;
+            const bool storm = rain > 0.35f || lightning;
+            if (storm) weatherTarget = std::max(weatherTarget, std::max(rain, lightning ? 0.8f : 0.0f));
+
+            if (newType == WEATHER_FOGGY_SF || oldType == WEATHER_FOGGY_SF)
+                g_weatherLabel = WEATHER_LABEL_FOGGY;
+            else if (storm)
+                g_weatherLabel = WEATHER_LABEL_STORM;
+            else if (newType == WEATHER_RAINY_SF || newType == WEATHER_RAINY_COUNTRYSIDE)
+                g_weatherLabel = WEATHER_LABEL_RAINY;
+            else if (IsSnowWeather(newType) || IsSnowWeather(oldType))
+                g_weatherLabel = WEATHER_LABEL_CLOUDY;
+            else
+                g_weatherLabel = WEATHER_LABEL_CLEAR;
+
+            const CVector& windDir = CWeather::WindDir;
+            const float windStrength = std::max(0.0f, std::min(1.0f, CWeather::Wind));
+            const float windX = std::max(-1.0f, std::min(1.0f, windDir.x));
+            g_windX = windX * windStrength * 0.95f;
+            g_targetWeatherBlend = weatherTarget;
+        }
+
+        const float blendRate = (g_targetWeatherBlend > g_weatherBlend) ? 0.32f : 0.20f;
+        const float blendStep = std::max(0.0f, std::min(1.0f, dt * blendRate));
+        g_weatherBlend += (g_targetWeatherBlend - g_weatherBlend) * blendStep;
+    }
+
+    const char* GetWeatherLabel() {
+        switch (g_weatherLabel) {
+            case WEATHER_LABEL_CLOUDY: return "CLOUDY";
+            case WEATHER_LABEL_RAINY: return "RAIN";
+            case WEATHER_LABEL_STORM: return "THUNDERSTORM";
+            case WEATHER_LABEL_FOGGY: return "FOGGY";
+            default: return "CLEAR";
+        }
+    }
+
+    const char* GetWindLabel() {
+        if (g_windX > 0.035f) return "PUSHING RIGHT";
+        if (g_windX < -0.035f) return "PUSHING LEFT";
+        return "CALM";
+    }
+
     void DrawSnowfall() {
         ImGuiIO& io = ImGui::GetIO();
         const float width = io.DisplaySize.x;
         const float height = io.DisplaySize.y;
         if (width <= 1.0f || height <= 1.0f) return;
         if (!g_initialized) Initialize();
-        if (!g_enabled) return;
 
         const float dt = std::max(0.0f, std::min(io.DeltaTime, 0.05f));
+        UpdateGameWeather(dt);
+        if (!g_enabled || g_weatherBlend <= 0.005f) return;
+
         const float intensity = std::max(0.0f, std::min(2.0f, PhysicalSnow_GetSnowfall()));
-        const int active = static_cast<int>((intensity / 2.0f) * kMaxFlakes);
+        const int active = static_cast<int>((intensity / 2.0f) * g_weatherBlend * kMaxFlakes);
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
 
         for (int i = 0; i < active; ++i) {
             Flake& f = g_flakes[i];
             f.y += f.speed * dt * (0.65f + intensity * 0.45f);
-            f.x += (g_wind + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;
+            f.x += (g_windX + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;
             if (f.y > 1.02f) { f.y = -0.02f; f.x = Random01(); }
             if (f.x < -0.02f) f.x = 1.02f;
             if (f.x > 1.02f) f.x = -0.02f;
@@ -168,8 +250,10 @@ namespace {
             ImGui::TextDisabled("FLAKE SIZE");
             ImGui::SliderFloat("##snow_size", &g_flake_scale, 0.5f, 2.0f, "%.1f");
 
-            ImGui::TextDisabled("WIND");
-            ImGui::SliderFloat("##snow_wind", &g_wind, -0.8f, 0.8f, "%.1f");
+            ImGui::TextDisabled("LIVE WEATHER");
+            ImGui::Text("%s", GetWeatherLabel());
+            ImGui::TextDisabled("AUTOMATIC WIND");
+            ImGui::Text("%s", GetWindLabel());
 
             ImGui::Spacing();
             ImGui::Separator();
