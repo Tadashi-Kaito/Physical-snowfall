@@ -10,10 +10,11 @@ namespace {
     bool g_enabled = true;
     bool g_menu_open = true;
     float g_wind = 0.12f;
+    float g_flake_scale = 1.0f;
 
     // Fixed-size particle pool: no per-frame heap allocations.
     struct Flake { float x, y, speed, radius, drift, phase; };
-    constexpr int kMaxFlakes = 220;
+    constexpr int kMaxFlakes = 900;
     Flake g_flakes[kMaxFlakes]{};
     bool g_initialized = false;
     uint32_t g_rng = 0xD4A12B37u;
@@ -25,8 +26,8 @@ namespace {
 
     void Initialize() {
         for (int i = 0; i < kMaxFlakes; ++i) {
-            g_flakes[i] = { Random01(), Random01(), 0.12f + Random01() * 0.48f,
-                            0.7f + Random01() * 1.5f, Random01() * 0.16f,
+            g_flakes[i] = { Random01(), Random01(), 0.25f + Random01() * 0.95f,
+                            0.8f + Random01() * 2.4f, Random01() * 0.16f,
                             Random01() * 6.2831853f };
         }
         g_initialized = true;
@@ -41,13 +42,13 @@ namespace {
         if (!g_initialized) Initialize();
 
         const float intensity = std::max(0.0f, std::min(1.0f, PhysicalSnow_GetSnowfall()));
-        const int active = static_cast<int>(intensity * kMaxFlakes);
+        const int active = static_cast<int>(std::max(0.0f, std::min(1.0f, intensity / 2.0f)) * kMaxFlakes);
         const float dt = std::max(0.0f, std::min(io.DeltaTime, 0.05f));
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
 
         for (int i = 0; i < active; ++i) {
             Flake& f = g_flakes[i];
-            f.y += f.speed * dt * (0.45f + intensity) ;
+            f.y += f.speed * dt * (0.65f + std::min(intensity, 2.0f) * 0.45f);
             f.x += (g_wind + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;
             if (f.y > 1.02f) { f.y = -0.02f; f.x = Random01(); }
             if (f.x < -0.02f) f.x = 1.02f;
@@ -56,7 +57,7 @@ namespace {
             const float alpha = 0.48f + 0.42f * (f.radius / 2.2f);
             const ImU32 color = ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, alpha));
             draw->AddCircleFilled(ImVec2(f.x * width, f.y * height),
-                                  f.radius, color, 6);
+                                  f.radius * g_flake_scale, color, 6);
         }
     }
 }
@@ -64,19 +65,39 @@ namespace {
 void Draw() {
     DrawSnowfall();
 
-    // Keep a compact launcher on screen so the settings window can always
-    // be reopened after pressing its title-bar close button.
+    // Minimal draggable launcher: blank title bar is the drag handle;
+    // the only visible control is a small hand-drawn snowflake icon.
     ImGui::SetNextWindowPos(ImVec2(18.0f, 82.0f), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowBgAlpha(0.78f);
-    // The launcher keeps its title bar so the player can drag it to a safe
-    // screen position. Its position is managed by ImGui instead of being
-    // forced every frame.
-    if (ImGui::Begin("Snow Launcher (drag header)", nullptr,
+    ImGui::SetNextWindowBgAlpha(0.72f);
+    if (ImGui::Begin("##SnowLauncher", nullptr,
                      ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoResize |
-                     ImGuiWindowFlags_NoCollapse)) {
-        if (ImGui::Button(g_menu_open ? "Hide settings" : "Open settings"))
+                     ImGuiWindowFlags_NoCollapse |
+                     ImGuiWindowFlags_NoScrollbar)) {
+        if (ImGui::Button("##snow_toggle", ImVec2(34.0f, 34.0f)))
             g_menu_open = !g_menu_open;
+
+        const ImVec2 p = ImGui::GetItemRectMin();
+        const ImVec2 q = ImGui::GetItemRectMax();
+        const ImVec2 c((p.x + q.x) * 0.5f, (p.y + q.y) * 0.5f);
+        const float r = 11.0f;
+        ImDrawList* icon = ImGui::GetWindowDrawList();
+        const ImU32 snow = IM_COL32(225, 245, 255, 255);
+        for (int arm = 0; arm < 6; ++arm) {
+            const float a = 1.04719755f * arm;
+            const float dx = std::cos(a), dy = std::sin(a);
+            const ImVec2 end(c.x + dx * r, c.y + dy * r);
+            icon->AddLine(c, end, snow, 2.0f);
+            const float bx = c.x + dx * r * 0.58f;
+            const float by = c.y + dy * r * 0.58f;
+            for (int side = -1; side <= 1; side += 2) {
+                const float ba = a + side * 0.72f;
+                icon->AddLine(ImVec2(bx, by),
+                              ImVec2(bx - std::cos(ba) * 5.0f,
+                                     by - std::sin(ba) * 5.0f),
+                              snow, 1.6f);
+            }
+        }
     }
     ImGui::End();
 
@@ -85,11 +106,12 @@ void Draw() {
             ImGui::TextUnformatted("GTA SA Android 2.10 | ARM64");
             ImGui::Checkbox("Enable snowfall", &g_enabled);
             float amount = PhysicalSnow_GetSnowfall();
-            if (ImGui::SliderFloat("Snowfall density", &amount, 0.0f, 1.0f, "%.2f"))
+            if (ImGui::SliderFloat("Snowfall density", &amount, 0.0f, 2.0f, "%.2f"))
                 PhysicalSnow_SetSnowfall(amount);
+            ImGui::SliderFloat("Flake size", &g_flake_scale, 0.5f, 2.5f, "%.2f");
             ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.2f");
             ImGui::Text("Visible flakes: %d / %d",
-                        static_cast<int>(PhysicalSnow_GetSnowfall() * kMaxFlakes), kMaxFlakes);
+                        static_cast<int>(std::max(0.0f, std::min(1.0f, PhysicalSnow_GetSnowfall() / 2.0f)) * kMaxFlakes), kMaxFlakes);
             ImGui::Separator();
             ImGui::TextWrapped("This build renders screen-space snowfall. World snow coverage, vehicle accumulation and tire tracks are not implemented yet.");
         }
