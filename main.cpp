@@ -54,6 +54,66 @@ void RememberSurfacePatch(const CStoredCollPoly& poly, const CVector& center,
     patch.valid = true;
 }
 
+void RememberSurfacePointPatch(const CVector& center, const CVector& inputNormal,
+                                 unsigned char surface) {
+    CVector normal = inputNormal;
+    const float normalLength = std::sqrt(normal.x * normal.x + normal.y * normal.y +
+                                         normal.z * normal.z);
+    if (!std::isfinite(normalLength) || normalLength < 0.001f) return;
+    normal.x /= normalLength; normal.y /= normalLength; normal.z /= normalLength;
+
+    CVector tangent{};
+    if (std::fabs(normal.z) < 0.8f) {
+        tangent.x = -normal.y; tangent.y = normal.x; tangent.z = 0.0f;
+    } else {
+        tangent.x = 1.0f; tangent.y = 0.0f; tangent.z = 0.0f;
+    }
+    const float tangentLength = std::sqrt(tangent.x * tangent.x + tangent.y * tangent.y +
+                                          tangent.z * tangent.z);
+    if (tangentLength < 0.001f) return;
+    tangent.x /= tangentLength; tangent.y /= tangentLength; tangent.z /= tangentLength;
+    CVector bitangent(
+        normal.y * tangent.z - normal.z * tangent.y,
+        normal.z * tangent.x - normal.x * tangent.z,
+        normal.x * tangent.y - normal.y * tangent.x);
+
+    for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
+        SnowSurfacePatch& patch = g_surfacePatches[i];
+        if (!patch.valid || patch.surface != surface) continue;
+        const float dx = patch.center.x - center.x;
+        const float dy = patch.center.y - center.y;
+        const float dz = patch.center.z - center.z;
+        if (dx * dx + dy * dy + dz * dz < 0.36f) {
+            patch.center = center;
+            patch.normal = normal;
+            patch.vertices[0] = CVector(center.x + tangent.x * 0.9f,
+                                        center.y + tangent.y * 0.9f,
+                                        center.z + tangent.z * 0.9f);
+            patch.vertices[1] = CVector(center.x - tangent.x * 0.9f + bitangent.x * 1.2f,
+                                        center.y - tangent.y * 0.9f + bitangent.y * 1.2f,
+                                        center.z - tangent.z * 0.9f + bitangent.z * 1.2f);
+            patch.vertices[2] = CVector(center.x - tangent.x * 0.9f - bitangent.x * 1.2f,
+                                        center.y - tangent.y * 0.9f - bitangent.y * 1.2f,
+                                        center.z - tangent.z * 0.9f - bitangent.z * 1.2f);
+            return;
+        }
+    }
+    SnowSurfacePatch& patch = g_surfacePatches[g_nextSurfacePatch++ % kMaxSurfacePatches];
+    patch.center = center;
+    patch.normal = normal;
+    patch.surface = surface;
+    patch.vertices[0] = CVector(center.x + tangent.x * 0.9f,
+                                center.y + tangent.y * 0.9f,
+                                center.z + tangent.z * 0.9f);
+    patch.vertices[1] = CVector(center.x - tangent.x * 0.9f + bitangent.x * 1.2f,
+                                center.y - tangent.y * 0.9f + bitangent.y * 1.2f,
+                                center.z - tangent.z * 0.9f + bitangent.z * 1.2f);
+    patch.vertices[2] = CVector(center.x - tangent.x * 0.9f - bitangent.x * 1.2f,
+                                center.y - tangent.y * 0.9f - bitangent.y * 1.2f,
+                                center.z - tangent.z * 0.9f - bitangent.z * 1.2f);
+    patch.valid = true;
+}
+
 void DrawSnowSurfacePatches() {
     RwIm3DVertex* vertices = g_snowVertices;
     unsigned int count = 0;
@@ -225,6 +285,37 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         const CVector& hitNormal = hitPoint.GetNormal();
         PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, hitPosition.z, dt, exposure);
         RememberSurfacePatch(storedPoly, hitPosition, hitNormal, hitPoint.GetSurfaceTypeA());
+    }
+
+    // Vertical rays only find upward-facing surfaces. Add a small, time-sliced
+    // horizontal sample fan so building facades and tree trunks can receive snow.
+    constexpr float directions[4][2] = {
+        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}
+    };
+    constexpr float heights[2] = {1.0f, 3.0f};
+    for (int h = 0; h < 2; ++h) {
+        for (int d = 0; d < 4; ++d) {
+            const CVector start(cameraPosition.x, cameraPosition.y,
+                                cameraPosition.z + heights[h]);
+            const CVector end(start.x + directions[d][0] * 10.0f,
+                              start.y + directions[d][1] * 10.0f,
+                              start.z);
+            CColPoint hitPoint{};
+            CEntity* hitEntity = nullptr;
+            const bool hit = CWorld::ProcessLineOfSight(
+                start, end, hitPoint, hitEntity,
+                true, false, false, true, false, false, false, false);
+            if (!hit || !CanHoldSnow(hitPoint.GetSurfaceTypeA())) continue;
+
+            const CVector& normal = hitPoint.GetNormal();
+            if (!std::isfinite(normal.x) || !std::isfinite(normal.y) ||
+                !std::isfinite(normal.z) || std::fabs(normal.z) > 0.45f) continue;
+            const CVector& point = hitPoint.GetPosition();
+            // Side-facing surfaces collect more slowly than upward-facing ground.
+            constexpr float kSideExposure = 0.22f;
+            PhysicalSnow_AccumulateSurface(point.x, point.y, point.z, dt, kSideExposure);
+            RememberSurfacePointPatch(point, normal, hitPoint.GetSurfaceTypeA());
+        }
     }
 }
 
