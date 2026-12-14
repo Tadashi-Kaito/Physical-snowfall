@@ -32,8 +32,8 @@ struct SnowSurfacePatch {
     float compression = 0.0f;
     bool valid = false;
 };
-constexpr unsigned int kMaxSurfacePatches = 1024;
-constexpr unsigned int kMaxPowderParticles = 96;
+constexpr unsigned int kMaxSurfacePatches = 512;
+constexpr unsigned int kMaxPowderParticles = 48;
 struct SnowPowderParticle {
     CVector position{};
     CVector velocity{};
@@ -48,6 +48,7 @@ uint32_t g_powderSeed = 0x51A7u;
 RwIm3DVertex g_snowVertices[(kMaxSurfacePatches + kMaxPowderParticles) * 6]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
+unsigned int g_surfacePatchCount = 0;
 float g_surfaceDebugTimer = 0.0f;
 
 RwTexture* g_snowTexture = nullptr;
@@ -84,7 +85,7 @@ void SetPatchGeometry(SnowSurfacePatch& patch, const CVector& center, const CVec
     if (tl < 0.001f) return;
     t.x/=tl; t.y/=tl; t.z/=tl;
     const CVector b(n.y*t.z-n.z*t.y, n.z*t.x-n.x*t.z, n.x*t.y-n.y*t.x);
-    constexpr float h=0.72f;
+    constexpr float h=0.82f;
     patch.center=center; patch.normal=n;
     patch.vertices[0]=CVector(center.x-t.x*h-b.x*h,center.y-t.y*h-b.y*h,center.z-t.z*h-b.z*h);
     patch.vertices[1]=CVector(center.x+t.x*h-b.x*h,center.y+t.y*h-b.y*h,center.z+t.z*h-b.z*h);
@@ -102,6 +103,7 @@ void RememberSurfacePointPatch(const CVector& center, const CVector& normal, uns
         if (dx*dx+dy*dy+dz*dz < 0.36f) { SetPatchGeometry(patch,center,normal); return; }
     }
     SnowSurfacePatch& patch=g_surfacePatches[g_nextSurfacePatch++ % kMaxSurfacePatches];
+    if (!patch.valid && g_surfacePatchCount < kMaxSurfacePatches) ++g_surfacePatchCount;
     patch.surface=surface; patch.compression=0.0f;
     SetPatchGeometry(patch,center,normal); patch.valid=true;
 }
@@ -171,6 +173,7 @@ void DrawSnowSurfacePatches(bool fromIdle) {
         const float dy = patch.center.y - camera.y;
         const float dz = patch.center.z - camera.z;
         if (dx * dx + dy * dy + dz * dz > renderDistanceSq) continue;
+        ++visiblePatches;
         // Static winter base layer: detected exposed surfaces are snow-covered
         // immediately. Dynamic depth only changes the opacity slightly.
         const float depth = PhysicalSnow_GetSurfaceSnowDepth(patch.center.x, patch.center.y, patch.center.z);
@@ -217,7 +220,7 @@ void DrawSnowSurfacePatches(bool fromIdle) {
     if (g_surfaceDebugTimer >= 8.0f) {
         g_surfaceDebugTimer = 0.0f;
         logger->Info("Snow surface diagnostics: patches=%u visible=%u vertices=%u texture=%s",
-                     g_nextSurfacePatch < kMaxSurfacePatches ? g_nextSurfacePatch : kMaxSurfacePatches,
+                     g_surfacePatchCount,
                      visiblePatches, count, g_snowTexture ? "loaded" : "fallback");
     }
     if (count == 0) return;
@@ -478,7 +481,7 @@ void SampleGroundSnow(const CVector& centerPosition, float dt) {
     // gives the renderer actual ground patches in the visible play area.
     constexpr int kGridSide = 17;
     constexpr int kGridCount = kGridSide * kGridSide;
-    constexpr int kSamplesPerUpdate = 24;
+    constexpr int kSamplesPerUpdate = 10;
     constexpr float kSpacing = 1.25f;
 
     // Center-out spiral: the first collision queries always cover the player's
@@ -528,7 +531,7 @@ void SampleGroundSnow(const CVector& centerPosition, float dt) {
     // Four cardinal facade/prop probes are throttled to every other world
     // update to avoid the old 16 line-of-sight queries per tick.
     static unsigned int sideProbeTick = 0;
-    if ((++sideProbeTick & 1u) == 0u) {
+    if ((++sideProbeTick & 3u) == 0u) {
         for (int d = 0; d < 4; ++d) {
             const CVector start(centerPosition.x, centerPosition.y,
                                 centerPosition.z + 1.0f);
@@ -564,9 +567,9 @@ void UpdateWorldSnow(CCamera* camera) {
     const float frameDt = CTimer::GetTimeStepInSeconds();
     if (!std::isfinite(frameDt) || frameDt <= 0.0f) return;
     g_worldSnowUpdateAccumulator += std::min(frameDt, 0.1f);
-    if (g_worldSnowUpdateAccumulator < 0.20f) return;
+    if (g_worldSnowUpdateAccumulator < 0.25f) return;
 
-    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.20f);
+    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.25f);
     g_worldSnowUpdateAccumulator = 0.0f;
     PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
     CVector sampleCenter = *position;
