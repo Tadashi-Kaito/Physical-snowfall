@@ -207,11 +207,11 @@ void Draw() {
             ImGui::SliderFloat("Flake size", &g_flake_scale, 0.5f, 2.5f, "%.2f");
             ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.2f");
             ImGui::Separator();
-            ImGui::TextUnformatted("Surface accumulation prototype");
+            ImGui::TextUnformatted("Winter surface coverage + contact-ready depth");
             ImGui::Text("Visible flakes: %d / %d",
                         static_cast<int>(std::max(0.0f, std::min(1.0f, PhysicalSnow_GetSnowfall() / 2.0f)) * kMaxFlakes), kMaxFlakes);
             ImGui::Separator();
-            ImGui::TextWrapped("Snow coverage is sampled from ground collision surfaces. Storms and vehicle effects are planned for a later phase.");
+            ImGui::TextWrapped("The base snow coating is independent from the snowfall toggle. Physical depth builds only while snowfall is enabled; collision sampling is local and time-sliced.");
         }
         ImGui::End();
     }
