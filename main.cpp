@@ -8,87 +8,81 @@
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
 #include <plugin-sdk/renderware/RwRender.h>
 #include <plugin-sdk/gta_base/DrawVertices.h>
+#include <plugin-sdk/renderware/RwTexture.h>
+#include <mod/texture_loader.h>
 #include "include/physical_snow.h"
 #include "src/snow_gui.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 namespace {
 float g_worldSnowUpdateAccumulator = 0.0f;
 unsigned int g_surfaceSampleIndex = 0;
 
 struct SnowSurfacePatch {
-    CVector vertices[3]{};
+    CVector vertices[4]{};
     CVector center{};
     CVector normal{};
     unsigned char surface = 0;
     bool valid = false;
 };
 constexpr unsigned int kMaxSurfacePatches = 768;
-RwIm3DVertex g_snowVertices[kMaxSurfacePatches * 3]{};
+RwIm3DVertex g_snowVertices[kMaxSurfacePatches * 6]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
 
-
-void RememberSurfacePointPatch(const CVector& center, const CVector& inputNormal,
-                                 unsigned char surface) {
-    CVector normal = inputNormal;
-    const float normalLength = std::sqrt(normal.x * normal.x + normal.y * normal.y +
-                                         normal.z * normal.z);
-    if (!std::isfinite(normalLength) || normalLength < 0.001f) return;
-    normal.x /= normalLength; normal.y /= normalLength; normal.z /= normalLength;
-
-    CVector tangent{};
-    if (std::fabs(normal.z) < 0.8f) {
-        tangent.x = -normal.y; tangent.y = normal.x; tangent.z = 0.0f;
-    } else {
-        tangent.x = 1.0f; tangent.y = 0.0f; tangent.z = 0.0f;
+RwTexture* g_snowTexture = nullptr;
+bool g_textureLoadAttempted = false;
+bool EnsureSnowTexture() {
+    if (g_snowTexture) return true;
+    if (g_textureLoadAttempted || !aml) return false;
+    g_textureLoadAttempted = true;
+    const char* gameFiles = aml->GetAndroidDataPath();
+    if (!gameFiles || !*gameFiles) return false;
+    char path[512]{};
+    std::snprintf(path, sizeof(path), "%s/DamzMods/PhysicalSnow/Textures/snow_surface.jpg", gameFiles);
+    g_snowTexture = TextureLoader::LoadTextureFromFile(path);
+    if (g_snowTexture) {
+        RwTextureSetAddressing(g_snowTexture, rwTEXTUREADDRESSWRAP);
+        logger->Info("Snow surface texture loaded: %s", path);
+        return true;
     }
-    const float tangentLength = std::sqrt(tangent.x * tangent.x + tangent.y * tangent.y +
-                                          tangent.z * tangent.z);
-    if (tangentLength < 0.001f) return;
-    tangent.x /= tangentLength; tangent.y /= tangentLength; tangent.z /= tangentLength;
-    CVector bitangent(
-        normal.y * tangent.z - normal.z * tangent.y,
-        normal.z * tangent.x - normal.x * tangent.z,
-        normal.x * tangent.y - normal.y * tangent.x);
+    logger->Error("Snow surface texture missing or failed to load: %s", path);
+    return false;
+}
+void SetPatchGeometry(SnowSurfacePatch& patch, const CVector& center, const CVector& inputNormal) {
+    CVector n = inputNormal;
+    const float len = std::sqrt(n.x*n.x+n.y*n.y+n.z*n.z);
+    if (!std::isfinite(len) || len < 0.001f) return;
+    n.x/=len; n.y/=len; n.z/=len;
+    CVector t{};
+    if (std::fabs(n.z) < 0.8f) { t.x=-n.y; t.y=n.x; }
+    else t.x=1.0f;
+    const float tl=std::sqrt(t.x*t.x+t.y*t.y+t.z*t.z);
+    if (tl < 0.001f) return;
+    t.x/=tl; t.y/=tl; t.z/=tl;
+    const CVector b(n.y*t.z-n.z*t.y, n.z*t.x-n.x*t.z, n.x*t.y-n.y*t.x);
+    constexpr float h=0.78f;
+    patch.center=center; patch.normal=n;
+    patch.vertices[0]=CVector(center.x-t.x*h-b.x*h,center.y-t.y*h-b.y*h,center.z-t.z*h-b.z*h);
+    patch.vertices[1]=CVector(center.x+t.x*h-b.x*h,center.y+t.y*h-b.y*h,center.z+t.z*h-b.z*h);
+    patch.vertices[2]=CVector(center.x+t.x*h+b.x*h,center.y+t.y*h+b.y*h,center.z+t.z*h+b.z*h);
+    patch.vertices[3]=CVector(center.x-t.x*h+b.x*h,center.y-t.y*h+b.y*h,center.z-t.z*h+b.z*h);
+}
 
-    for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
-        SnowSurfacePatch& patch = g_surfacePatches[i];
-        if (!patch.valid || patch.surface != surface) continue;
-        const float dx = patch.center.x - center.x;
-        const float dy = patch.center.y - center.y;
-        const float dz = patch.center.z - center.z;
-        if (dx * dx + dy * dy + dz * dz < 0.36f) {
-            patch.center = center;
-            patch.normal = normal;
-            patch.vertices[0] = CVector(center.x + tangent.x * 0.9f,
-                                        center.y + tangent.y * 0.9f,
-                                        center.z + tangent.z * 0.9f);
-            patch.vertices[1] = CVector(center.x - tangent.x * 0.9f + bitangent.x * 1.2f,
-                                        center.y - tangent.y * 0.9f + bitangent.y * 1.2f,
-                                        center.z - tangent.z * 0.9f + bitangent.z * 1.2f);
-            patch.vertices[2] = CVector(center.x - tangent.x * 0.9f - bitangent.x * 1.2f,
-                                        center.y - tangent.y * 0.9f - bitangent.y * 1.2f,
-                                        center.z - tangent.z * 0.9f - bitangent.z * 1.2f);
-            return;
-        }
+
+
+void RememberSurfacePointPatch(const CVector& center, const CVector& normal, unsigned char surface) {
+    for (unsigned int i=0; i<kMaxSurfacePatches; ++i) {
+        SnowSurfacePatch& patch=g_surfacePatches[i];
+        if (!patch.valid || patch.surface!=surface) continue;
+        const float dx=patch.center.x-center.x, dy=patch.center.y-center.y, dz=patch.center.z-center.z;
+        if (dx*dx+dy*dy+dz*dz < 0.36f) { SetPatchGeometry(patch,center,normal); return; }
     }
-    SnowSurfacePatch& patch = g_surfacePatches[g_nextSurfacePatch++ % kMaxSurfacePatches];
-    patch.center = center;
-    patch.normal = normal;
-    patch.surface = surface;
-    patch.vertices[0] = CVector(center.x + tangent.x * 0.9f,
-                                center.y + tangent.y * 0.9f,
-                                center.z + tangent.z * 0.9f);
-    patch.vertices[1] = CVector(center.x - tangent.x * 0.9f + bitangent.x * 1.2f,
-                                center.y - tangent.y * 0.9f + bitangent.y * 1.2f,
-                                center.z - tangent.z * 0.9f + bitangent.z * 1.2f);
-    patch.vertices[2] = CVector(center.x - tangent.x * 0.9f - bitangent.x * 1.2f,
-                                center.y - tangent.y * 0.9f - bitangent.y * 1.2f,
-                                center.z - tangent.z * 0.9f - bitangent.z * 1.2f);
-    patch.valid = true;
+    SnowSurfacePatch& patch=g_surfacePatches[g_nextSurfacePatch++ % kMaxSurfacePatches];
+    patch.surface=surface; SetPatchGeometry(patch,center,normal); patch.valid=true;
 }
 
 void DrawSnowSurfacePatches() {
