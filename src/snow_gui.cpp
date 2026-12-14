@@ -169,7 +169,8 @@ namespace {
         for (int i = 0; i < active; ++i) {
             Flake& f = g_flakes[i];
             f.y += f.speed * dt * (0.65f + intensity * 0.45f);
-            f.x += (g_windX + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;\n            f.x += g_cameraShiftX * dt * 2.2f;
+            f.x += (g_windX + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;
+            f.x += g_cameraShiftX * dt * 2.2f;
             if (f.y > 1.02f) { f.y = -0.02f; f.x = Random01(); }
             if (f.x < -0.02f) f.x = 1.02f;
             if (f.x > 1.02f) f.x = -0.02f;
