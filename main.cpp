@@ -65,7 +65,7 @@ void DrawSnowSurfacePatches() {
         const float dy = patch.center.y - camera.y;
         const float dz = patch.center.z - camera.z;
         if (dx * dx + dy * dy + dz * dz > 55.0f * 55.0f) continue;
-        const float depth = PhysicalSnow_GetWorldSnowDepth(patch.center.x, patch.center.y);
+        const float depth = PhysicalSnow_GetSurfaceSnowDepth(patch.center.x, patch.center.y, patch.center.z);
         if (depth < 0.002f) continue;
         const unsigned char alpha = static_cast<unsigned char>(
             std::max(35.0f, std::min(225.0f, 35.0f + depth * 190.0f)));
@@ -223,7 +223,7 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         const float exposure = std::max(0.0f, std::min(1.0f, normalZ));
         const CVector& hitPosition = hitPoint.GetPosition();
         const CVector& hitNormal = hitPoint.GetNormal();
-        PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, dt, exposure);
+        PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, hitPosition.z, dt, exposure);
         RememberSurfacePatch(storedPoly, hitPosition, hitNormal, hitPoint.GetSurfaceTypeA());
     }
 }
