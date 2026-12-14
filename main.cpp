@@ -68,7 +68,7 @@ bool EnsureSnowTexture() {
         logger->Info("Snow surface texture loaded: %s", path);
         return true;
     }
-    logger->Warning("Snow surface texture not ready; will retry: %s", path);
+    logger->Info("Snow surface texture not ready; retrying: %s", path);
     return false;
 }
 void SetPatchGeometry(SnowSurfacePatch& patch, const CVector& center, const CVector& inputNormal) {
