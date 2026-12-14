@@ -30,29 +30,6 @@ RwIm3DVertex g_snowVertices[kMaxSurfacePatches * 3]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
 
-void RememberSurfacePatch(const CStoredCollPoly& poly, const CVector& center,
-                          const CVector& normal, unsigned char surface) {
-    if (!poly.m_bIsActual) return;
-    for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
-        SnowSurfacePatch& patch = g_surfacePatches[i];
-        if (!patch.valid || patch.surface != surface) continue;
-        const float dx = patch.center.x - center.x;
-        const float dy = patch.center.y - center.y;
-        const float dz = patch.center.z - center.z;
-        if (dx * dx + dy * dy + dz * dz < 0.04f) {
-            for (int v = 0; v < 3; ++v) patch.vertices[v] = poly.m_aMeshVertices[v];
-            patch.center = center;
-            patch.normal = normal;
-            return;
-        }
-    }
-    SnowSurfacePatch& patch = g_surfacePatches[g_nextSurfacePatch++ % kMaxSurfacePatches];
-    for (int v = 0; v < 3; ++v) patch.vertices[v] = poly.m_aMeshVertices[v];
-    patch.center = center;
-    patch.normal = normal;
-    patch.surface = surface;
-    patch.valid = true;
-}
 
 void RememberSurfacePointPatch(const CVector& center, const CVector& inputNormal,
                                  unsigned char surface) {
@@ -126,7 +103,7 @@ void DrawSnowSurfacePatches() {
         const float dz = patch.center.z - camera.z;
         if (dx * dx + dy * dy + dz * dz > 55.0f * 55.0f) continue;
         const float depth = PhysicalSnow_GetSurfaceSnowDepth(patch.center.x, patch.center.y, patch.center.z);
-        if (depth < 0.002f) continue;
+        if (depth < 0.0005f) continue;
         const unsigned char alpha = static_cast<unsigned char>(
             std::max(35.0f, std::min(225.0f, 35.0f + depth * 190.0f)));
         for (int v = 0; v < 3; ++v) {
@@ -260,7 +237,7 @@ bool CanHoldSnow(unsigned char surface) {
 void SampleGroundSnow(const CVector& cameraPosition, float dt) {
     constexpr int kGridSide = 7;
     constexpr int kGridCount = kGridSide * kGridSide;
-    constexpr int kSamplesPerUpdate = 12;
+    constexpr int kSamplesPerUpdate = 4;
     constexpr float kSpacing = 2.5f;
 
     for (int i = 0; i < kSamplesPerUpdate; ++i) {
@@ -286,7 +263,7 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         if (!std::isfinite(hitPosition.x) || !std::isfinite(hitPosition.y) ||
             !std::isfinite(hitPosition.z)) continue;
         PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, hitPosition.z, dt, exposure);
-        RememberSurfacePatch(storedPoly, hitPosition, hitNormal, hitPoint.GetSurfaceTypeA());
+        RememberSurfacePointPatch(hitPosition, hitNormal, hitPoint.GetSurfaceTypeA());
     }
 
     // Vertical rays only find upward-facing surfaces. Add a small, time-sliced
@@ -294,11 +271,10 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
     constexpr float directions[4][2] = {
         {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}
     };
-    constexpr float heights[2] = {1.0f, 3.0f};
-    for (int h = 0; h < 2; ++h) {
-        for (int d = 0; d < 4; ++d) {
+    constexpr float sampleHeight = 1.5f;
+    for (int d = 0; d < 4; ++d) {
             const CVector start(cameraPosition.x, cameraPosition.y,
-                                cameraPosition.z + heights[h]);
+                                cameraPosition.z + sampleHeight);
             const CVector end(start.x + directions[d][0] * 10.0f,
                               start.y + directions[d][1] * 10.0f,
                               start.z);
@@ -331,9 +307,9 @@ void UpdateWorldSnow(CCamera* camera) {
     const float frameDt = CTimer::GetTimeStepInSeconds();
     if (!std::isfinite(frameDt) || frameDt <= 0.0f) return;
     g_worldSnowUpdateAccumulator += std::min(frameDt, 0.1f);
-    if (g_worldSnowUpdateAccumulator < 0.25f) return;
+    if (g_worldSnowUpdateAccumulator < 0.5f) return;
 
-    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.25f);
+    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.5f);
     g_worldSnowUpdateAccumulator = 0.0f;
     PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
     if (SnowGui::IsSnowfallEnabled())
@@ -349,6 +325,7 @@ ON_MOD_LOAD() {
     ImGui_ImplRenderWare_Init(SnowGui::Draw);
     Events::processCameraEvent += UpdateWorldSnow;
     Events::roadsRenderEvent.after += DrawSnowSurfacePatches;
+    Events::objectRenderEvent.after += DrawSnowSurfacePatches;
     Events::shutdownRwEvent += SnowGui::Shutdown;
     logger->Info("Physical Snow loaded; time-sliced ground collision sampler installed.");
 }
