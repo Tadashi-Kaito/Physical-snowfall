@@ -11,7 +11,7 @@ namespace {
     bool g_menu_open = true;
     float g_wind = 0.12f;
     float g_flake_scale = 1.0f;
-    bool g_random_storms = true;
+    bool g_random_storms = false;
     float g_storm_frequency = 1.0f; // 0.5 = rare, 1 = normal, 2 = frequent
     float g_storm_strength = 1.0f;
     enum class StormPhase { Calm, Warning, Active, Fading };
@@ -207,19 +207,11 @@ void Draw() {
             ImGui::SliderFloat("Flake size", &g_flake_scale, 0.5f, 2.5f, "%.2f");
             ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.2f");
             ImGui::Separator();
-            ImGui::TextUnformatted("Dynamic weather");
-            ImGui::Checkbox("Random snowstorms", &g_random_storms);
-            ImGui::SliderFloat("Storm frequency", &g_storm_frequency, 0.5f, 2.0f, "%.1fx");
-            ImGui::SliderFloat("Storm strength", &g_storm_strength, 0.6f, 1.4f, "%.1fx");
-            const char* stormLabel = "Calm";
-            if (g_storm_phase == StormPhase::Warning) stormLabel = "Wind picking up";
-            else if (g_storm_phase == StormPhase::Active) stormLabel = "SNOWSTORM";
-            else if (g_storm_phase == StormPhase::Fading) stormLabel = "Storm fading";
-            ImGui::Text("Weather: %s", stormLabel);
+            ImGui::TextUnformatted("Surface accumulation prototype");
             ImGui::Text("Visible flakes: %d / %d",
                         static_cast<int>(std::max(0.0f, std::min(1.0f, PhysicalSnow_GetSnowfall() / 2.0f)) * kMaxFlakes), kMaxFlakes);
             ImGui::Separator();
-            ImGui::TextWrapped("Random storms change snowfall density and wind. World snow coverage, vehicle accumulation and tire tracks are not implemented yet.");
+            ImGui::TextWrapped("Snow coverage is sampled from ground collision surfaces. Storms and vehicle effects are planned for a later phase.");
         }
         ImGui::End();
     }
