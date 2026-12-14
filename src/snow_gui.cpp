@@ -123,6 +123,8 @@ namespace {
     }
 }
 
+bool IsSnowfallEnabled() { return g_enabled; }
+
 void Draw() {
     DrawSnowfall();
 
