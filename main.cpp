@@ -322,7 +322,6 @@ ON_MOD_LOAD() {
     ImGui_ImplRenderWare_Init(SnowGui::Draw);
     Events::processCameraEvent += UpdateWorldSnow;
     Events::roadsRenderEvent.after += DrawSnowSurfacePatches;
-    Events::objectRenderEvent.after += DrawSnowSurfacePatches;
     Events::shutdownRwEvent += SnowGui::Shutdown;
     logger->Info("Physical Snow loaded; time-sliced ground collision sampler installed.");
 }
