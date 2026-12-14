@@ -6,6 +6,8 @@
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
 #include "include/physical_snow.h"
 #include "src/snow_gui.h"
+#include <algorithm>
+#include <cmath>
 
 namespace {
 float g_worldSnowUpdateAccumulator = 0.0f;
