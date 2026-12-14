@@ -104,12 +104,28 @@ void Draw() {
         icon->AddCircleFilled(c, 19.0f, glass, 32);
         icon->AddCircle(c, 19.0f, rim, 32, 1.0f);
 
-        // Use the requested Unicode snowflake character as the launcher icon.
-        const char* snowflake = "\xE2\x9D\x84\xEF\xB8\x8F";
-        const ImVec2 textSize = ImGui::CalcTextSize(snowflake);
-        icon->AddText(ImVec2(c.x - textSize.x * 0.5f,
-                             c.y - textSize.y * 0.5f),
-                      IM_COL32(235, 248, 255, 235), snowflake);
+        // Draw a crisp ❄-shaped snowflake with vector strokes.
+        // This avoids Unicode font-glyph issues that rendered as "??" on Android.
+        const ImU32 snow = IM_COL32(235, 248, 255, 235);
+        const float arm = 11.0f;
+        const float branch = 4.0f;
+        for (int i = 0; i < 6; ++i) {
+            const float a = 1.04719755f * i;
+            const float dx = std::cos(a);
+            const float dy = std::sin(a);
+            const ImVec2 tip(c.x + dx * arm, c.y + dy * arm);
+            icon->AddLine(c, tip, snow, 1.8f);
+            const float bx = c.x + dx * 7.0f;
+            const float by = c.y + dy * 7.0f;
+            for (int side = -1; side <= 1; side += 2) {
+                const float ba = a + side * 0.72f;
+                icon->AddLine(ImVec2(bx, by),
+                              ImVec2(bx - std::cos(ba) * branch,
+                                     by - std::sin(ba) * branch),
+                              snow, 1.6f);
+            }
+        }
+        icon->AddCircleFilled(c, 1.5f, snow, 8);
     }
     ImGui::End();
 
