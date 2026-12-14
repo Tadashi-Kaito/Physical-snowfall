@@ -294,7 +294,6 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
             PhysicalSnow_AccumulateSurface(point.x, point.y, point.z, dt, kSideExposure);
             RememberSurfacePointPatch(point, normal, hitPoint.GetSurfaceTypeA());
         }
-    }
 }
 
 void UpdateWorldSnow(CCamera* camera) {
