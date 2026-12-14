@@ -25,7 +25,8 @@ struct SnowSurfacePatch {
     unsigned char surface = 0;
     bool valid = false;
 };
-constexpr unsigned int kMaxSurfacePatches = 512;
+constexpr unsigned int kMaxSurfacePatches = 768;
+RwIm3DVertex g_snowVertices[kMaxSurfacePatches * 3]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
 
@@ -38,7 +39,7 @@ void RememberSurfacePatch(const CStoredCollPoly& poly, const CVector& center,
         const float dx = patch.center.x - center.x;
         const float dy = patch.center.y - center.y;
         const float dz = patch.center.z - center.z;
-        if (dx * dx + dy * dy + dz * dz < 1.0f) {
+        if (dx * dx + dy * dy + dz * dz < 0.04f) {
             for (int v = 0; v < 3; ++v) patch.vertices[v] = poly.m_aMeshVertices[v];
             patch.center = center;
             patch.normal = normal;
@@ -54,7 +55,7 @@ void RememberSurfacePatch(const CStoredCollPoly& poly, const CVector& center,
 }
 
 void DrawSnowSurfacePatches() {
-    RwIm3DVertex vertices[kMaxSurfacePatches * 3];
+    RwIm3DVertex* vertices = g_snowVertices;
     unsigned int count = 0;
     const CVector& camera = TheCamera.GetPosition();
     for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
@@ -118,8 +119,8 @@ void DrawSnowSurfacePatches() {
 }
 
 
-// Only surfaces that can reasonably retain snow are accepted. In particular,
-// water, vehicles, peds, glass and most small props are excluded.
+// Only surfaces that can reasonably retain snow are accepted. Object collision is
+// enabled for static world props such as trees; vehicles and peds remain excluded.
 bool CanHoldSnow(unsigned char surface) {
     switch (surface) {
     case SURFACE_TARMAC:
@@ -195,11 +196,11 @@ bool CanHoldSnow(unsigned char surface) {
 }
 
 // Spread collision queries over several camera updates instead of issuing a
-// dense ray grid in one frame. This keeps the per-frame workload predictable.
+// dense ray grid in one frame. Objects are sampled for tree/prop surfaces.
 void SampleGroundSnow(const CVector& cameraPosition, float dt) {
-    constexpr int kGridSide = 5;
+    constexpr int kGridSide = 7;
     constexpr int kGridCount = kGridSide * kGridSide;
-    constexpr int kSamplesPerUpdate = 8;
+    constexpr int kSamplesPerUpdate = 12;
     constexpr float kSpacing = 2.5f;
 
     for (int i = 0; i < kSamplesPerUpdate; ++i) {
@@ -214,7 +215,7 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         CStoredCollPoly storedPoly{};
         const bool hit = CWorld::ProcessVerticalLine(
             start, start.z - 120.0f, hitPoint, hitEntity,
-            true, false, false, false, false, false, &storedPoly);
+            true, false, false, true, false, false, &storedPoly);
         if (!hit || !CanHoldSnow(hitPoint.GetSurfaceTypeA())) continue;
 
         const float normalZ = hitPoint.GetNormal().z;
