@@ -2,6 +2,8 @@
 #include <mod/logger.h>
 #include <plugin-sdk/game_sa/Events.h>
 #include <plugin-sdk/game_sa/entity/Camera.h>
+#include <plugin-sdk/game_sa/entity/PlayerPed.h>
+#include <plugin-sdk/game_sa/entity/Vehicle.h>
 #include <plugin-sdk/game_sa/engine/Draw.h>
 #include <plugin-sdk/game_sa/base/Timer.h>
 #include <plugin-sdk/game_sa/engine/World.h>
@@ -27,6 +29,7 @@ struct SnowSurfacePatch {
     CVector center{};
     CVector normal{};
     unsigned char surface = 0;
+    float compression = 0.0f;
     bool valid = false;
 };
 constexpr unsigned int kMaxSurfacePatches = 2048;
@@ -83,7 +86,8 @@ void RememberSurfacePointPatch(const CVector& center, const CVector& normal, uns
         if (dx*dx+dy*dy+dz*dz < 0.36f) { SetPatchGeometry(patch,center,normal); return; }
     }
     SnowSurfacePatch& patch=g_surfacePatches[g_nextSurfacePatch++ % kMaxSurfacePatches];
-    patch.surface=surface; SetPatchGeometry(patch,center,normal); patch.valid=true;
+    patch.surface=surface; patch.compression=0.0f;
+    SetPatchGeometry(patch,center,normal); patch.valid=true;
 }
 
 float GetSnowRenderDistance() {
@@ -112,8 +116,9 @@ void DrawSnowSurfacePatches(bool fromIdle) {
         // Static winter base layer: detected exposed surfaces are snow-covered
         // immediately. Dynamic depth only changes the opacity slightly.
         const float depth = PhysicalSnow_GetSurfaceSnowDepth(patch.center.x, patch.center.y, patch.center.z);
+        const float baseAlpha = std::max(150.0f, std::min(225.0f, 165.0f + depth * 60.0f));
         const unsigned char alpha = static_cast<unsigned char>(
-            std::max(135.0f, std::min(225.0f, 150.0f + depth * 75.0f)));
+            std::max(75.0f, baseAlpha - patch.compression * 85.0f));
         constexpr int order[6] = {0,1,2,0,2,3};
         constexpr float uv[4][2] = {{0,0},{1,0},{1,1},{0,1}};
         for (int v=0; v<6; ++v) {
