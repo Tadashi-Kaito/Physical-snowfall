@@ -29,6 +29,7 @@ void UpdateWorldSnow(CCamera* camera) {
     const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.25f);
     g_worldSnowUpdateAccumulator = 0.0f;
 
+    PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
     PhysicalSnow_UpdateWorldArea(
         position->x, position->y, 14.0f, updateDt, 1.0f,
         SnowGui::IsSnowfallEnabled(), false);
