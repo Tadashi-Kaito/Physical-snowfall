@@ -12,7 +12,7 @@ constexpr float kMaxDepth = 1.0f;
 struct Settings {
     float snowfall_rate = 0.8f;
     float weather_multiplier = 1.0f;
-    float accumulation_rate = 0.04f; // gradual buildup, tuned for visible progress over normal play
+    float accumulation_rate = 0.12f; // gradual buildup, tuned for visible progress over normal play
     float melt_rate = 0.001f;
     bool enabled = true;
 };
