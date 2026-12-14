@@ -83,7 +83,10 @@ void Draw() {
         if (ImGui::IsItemActivated())
             g_launcher_dragged = false;
         if (active && ImGui::IsMouseDragging(0, 3.0f)) {
-            ImGui::SetWindowPos(ImGui::GetWindowPos() + ImGui::GetIO().MouseDelta);
+            const ImVec2 windowPos = ImGui::GetWindowPos();
+            const ImVec2 mouseDelta = ImGui::GetIO().MouseDelta;
+            ImGui::SetWindowPos(ImVec2(windowPos.x + mouseDelta.x,
+                                       windowPos.y + mouseDelta.y));
             g_launcher_dragged = true;
         }
         if (ImGui::IsItemDeactivated()) {
