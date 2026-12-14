@@ -25,7 +25,7 @@ namespace {
 
     // Fixed-size particle pool: no per-frame heap allocations.
     struct Flake { float x, y, speed, radius, drift, phase; };
-    constexpr int kMaxFlakes = 900;
+    constexpr int kMaxFlakes = 300;
     Flake g_flakes[kMaxFlakes]{};
     bool g_initialized = false;
     uint32_t g_rng = 0xD4A12B37u;
