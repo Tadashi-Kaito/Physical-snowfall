@@ -32,7 +32,7 @@ struct SnowSurfacePatch {
     float compression = 0.0f;
     bool valid = false;
 };
-constexpr unsigned int kMaxSurfacePatches = 768;
+constexpr unsigned int kMaxSurfacePatches = 1024;
 constexpr unsigned int kMaxPowderParticles = 96;
 struct SnowPowderParticle {
     CVector position{};
@@ -50,11 +50,14 @@ SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
 
 RwTexture* g_snowTexture = nullptr;
-bool g_textureLoadAttempted = false;
+float g_textureRetryTimer = 0.0f;
 bool EnsureSnowTexture() {
     if (g_snowTexture) return true;
-    if (g_textureLoadAttempted || !aml) return false;
-    g_textureLoadAttempted = true;
+    // Do not permanently latch a failed early load: Android game files may
+    // become available after AML finishes mounting user data.
+    g_textureRetryTimer += std::max(0.0f, std::min(CTimer::GetTimeStepInSeconds(), 0.25f));
+    if (g_textureRetryTimer < 5.0f || !aml) return false;
+    g_textureRetryTimer = 0.0f;
     const char* gameFiles = aml->GetAndroidDataPath();
     if (!gameFiles || !*gameFiles) return false;
     char path[512]{};
@@ -65,7 +68,7 @@ bool EnsureSnowTexture() {
         logger->Info("Snow surface texture loaded: %s", path);
         return true;
     }
-    logger->Error("Snow surface texture missing or failed to load: %s", path);
+    logger->Warning("Snow surface texture not ready; will retry: %s", path);
     return false;
 }
 void SetPatchGeometry(SnowSurfacePatch& patch, const CVector& center, const CVector& inputNormal) {
@@ -80,7 +83,7 @@ void SetPatchGeometry(SnowSurfacePatch& patch, const CVector& center, const CVec
     if (tl < 0.001f) return;
     t.x/=tl; t.y/=tl; t.z/=tl;
     const CVector b(n.y*t.z-n.z*t.y, n.z*t.x-n.x*t.z, n.x*t.y-n.y*t.x);
-    constexpr float h=0.65f;
+    constexpr float h=0.72f;
     patch.center=center; patch.normal=n;
     patch.vertices[0]=CVector(center.x-t.x*h-b.x*h,center.y-t.y*h-b.y*h,center.z-t.z*h-b.z*h);
     patch.vertices[1]=CVector(center.x+t.x*h-b.x*h,center.y+t.y*h-b.y*h,center.z+t.z*h-b.z*h);
@@ -464,15 +467,26 @@ void UpdateContactSnow(float dt) {
 void SampleGroundSnow(const CVector& centerPosition, float dt) {
     // Sample around the player rather than the elevated camera. A wider grid
     // gives the renderer actual ground patches in the visible play area.
-    constexpr int kGridSide = 13;
+    constexpr int kGridSide = 17;
     constexpr int kGridCount = kGridSide * kGridSide;
-    constexpr int kSamplesPerUpdate = 12;
-    constexpr float kSpacing = 3.5f;
+    constexpr int kSamplesPerUpdate = 24;
+    constexpr float kSpacing = 1.25f;
 
+    // Center-out spiral: the first collision queries always cover the player's
+    // immediate road/ground instead of starting at a distant grid corner.
     for (int i = 0; i < kSamplesPerUpdate; ++i) {
         const unsigned int index = g_surfaceSampleIndex++ % kGridCount;
-        const int gx = static_cast<int>(index % kGridSide) - kGridSide / 2;
-        const int gy = static_cast<int>(index / kGridSide) - kGridSide / 2;
+        const int ring = static_cast<int>(std::ceil((std::sqrt(static_cast<float>(index + 1)) - 1.0f) * 0.5f));
+        const int edge = ring * 2;
+        const int maximum = (edge + 1) * (edge + 1) - 1;
+        const int offset = maximum - static_cast<int>(index);
+        int gx = 0, gy = 0;
+        if (ring > 0) {
+            if (offset < edge) { gx = ring; gy = -ring + offset; }
+            else if (offset < edge * 2) { gx = ring - (offset - edge); gy = ring; }
+            else if (offset < edge * 3) { gx = -ring; gy = ring - (offset - edge * 2); }
+            else { gx = -ring + (offset - edge * 3); gy = -ring; }
+        }
         CVector start(centerPosition.x + gx * kSpacing,
                       centerPosition.y + gy * kSpacing,
                       centerPosition.z + 80.0f);
@@ -541,9 +555,9 @@ void UpdateWorldSnow(CCamera* camera) {
     const float frameDt = CTimer::GetTimeStepInSeconds();
     if (!std::isfinite(frameDt) || frameDt <= 0.0f) return;
     g_worldSnowUpdateAccumulator += std::min(frameDt, 0.1f);
-    if (g_worldSnowUpdateAccumulator < 0.25f) return;
+    if (g_worldSnowUpdateAccumulator < 0.20f) return;
 
-    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.25f);
+    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.20f);
     g_worldSnowUpdateAccumulator = 0.0f;
     PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
     CVector sampleCenter = *position;
