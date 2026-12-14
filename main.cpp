@@ -2,6 +2,7 @@
 #include <mod/logger.h>
 #include <plugin-sdk/game_sa/Events.h>
 #include <plugin-sdk/game_sa/entity/Camera.h>
+#include <plugin-sdk/game_sa/engine/Draw.h>
 #include <plugin-sdk/game_sa/base/Timer.h>
 #include <plugin-sdk/game_sa/engine/World.h>
 #include <plugin-sdk/game_sa/enum/SurfaceType.h>
@@ -64,7 +65,7 @@ void SetPatchGeometry(SnowSurfacePatch& patch, const CVector& center, const CVec
     if (tl < 0.001f) return;
     t.x/=tl; t.y/=tl; t.z/=tl;
     const CVector b(n.y*t.z-n.z*t.y, n.z*t.x-n.x*t.z, n.x*t.y-n.y*t.x);
-    constexpr float h=1.0f;
+    constexpr float h=0.65f;
     patch.center=center; patch.normal=n;
     patch.vertices[0]=CVector(center.x-t.x*h-b.x*h,center.y-t.y*h-b.y*h,center.z-t.z*h-b.z*h);
     patch.vertices[1]=CVector(center.x+t.x*h-b.x*h,center.y+t.y*h-b.y*h,center.z+t.z*h-b.z*h);
@@ -85,19 +86,29 @@ void RememberSurfacePointPatch(const CVector& center, const CVector& normal, uns
     patch.surface=surface; SetPatchGeometry(patch,center,normal); patch.valid=true;
 }
 
+float GetSnowRenderDistance() {
+    // Follow GTA's live far-clip setting rather than a fixed plugin radius.
+    const float farClip = CDraw::ms_fFarClipZ;
+    if (std::isfinite(farClip) && farClip > 16.0f)
+        return std::min(farClip, 2000.0f);
+    return 300.0f;
+}
+
 void DrawSnowSurfacePatches(bool fromIdle) {
     (void)fromIdle;
     EnsureSnowTexture();
     RwIm3DVertex* vertices = g_snowVertices;
     unsigned int count = 0;
     const CVector& camera = TheCamera.GetPosition();
+    const float renderDistance = GetSnowRenderDistance();
+    const float renderDistanceSq = renderDistance * renderDistance;
     for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
         const SnowSurfacePatch& patch = g_surfacePatches[i];
         if (!patch.valid) continue;
         const float dx = patch.center.x - camera.x;
         const float dy = patch.center.y - camera.y;
         const float dz = patch.center.z - camera.z;
-        if (dx * dx + dy * dy + dz * dz > 55.0f * 55.0f) continue;
+        if (dx * dx + dy * dy + dz * dz > renderDistanceSq) continue;
         // Static winter base layer: detected exposed surfaces are snow-covered
         // immediately. Dynamic depth only changes the opacity slightly.
         const float depth = PhysicalSnow_GetSurfaceSnowDepth(patch.center.x, patch.center.y, patch.center.z);
@@ -231,10 +242,12 @@ bool CanHoldSnow(unsigned char surface) {
 // Spread collision queries over several camera updates instead of issuing a
 // dense ray grid in one frame. Objects are sampled for tree/prop surfaces.
 void SampleGroundSnow(const CVector& cameraPosition, float dt) {
-    constexpr int kGridSide = 7;
+    // Tight grid improves detection of small street props without a large
+    // one-frame collision burst.
+    constexpr int kGridSide = 9;
     constexpr int kGridCount = kGridSide * kGridSide;
-    constexpr int kSamplesPerUpdate = 12;
-    constexpr float kSpacing = 2.0f;
+    constexpr int kSamplesPerUpdate = 16;
+    constexpr float kSpacing = 1.0f;
 
     for (int i = 0; i < kSamplesPerUpdate; ++i) {
         const unsigned int index = g_surfaceSampleIndex++ % kGridCount;
@@ -266,15 +279,20 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
 
     // Vertical rays only find upward-facing surfaces. Add a small, time-sliced
     // horizontal sample fan so building facades and tree trunks can receive snow.
-    constexpr float directions[4][2] = {
-        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}
+    constexpr float directions[8][2] = {
+        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f},
+        {0.7071f, 0.7071f}, {-0.7071f, 0.7071f},
+        {0.7071f, -0.7071f}, {-0.7071f, -0.7071f}
     };
-    constexpr float sampleHeight = 1.5f;
-    for (int d = 0; d < 4; ++d) {
+    // Two height bands catch street furniture and taller props. Each query
+    // stops at the first collision, preserving overhead occlusion.
+    constexpr float heightOffsets[2] = {-0.5f, 1.8f};
+    for (int h = 0; h < 2; ++h) {
+        for (int d = 0; d < 8; ++d) {
             const CVector start(cameraPosition.x, cameraPosition.y,
-                                cameraPosition.z + sampleHeight);
-            const CVector end(start.x + directions[d][0] * 10.0f,
-                              start.y + directions[d][1] * 10.0f,
+                                cameraPosition.z + heightOffsets[h]);
+            const CVector end(start.x + directions[d][0] * 8.0f,
+                              start.y + directions[d][1] * 8.0f,
                               start.z);
             CColPoint hitPoint{};
             CEntity* hitEntity = nullptr;
@@ -289,12 +307,12 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
             const CVector& point = hitPoint.GetPosition();
             if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
                 !std::isfinite(point.z)) continue;
-            // Side-facing surfaces collect more slowly than upward-facing ground.
             constexpr float kSideExposure = 0.22f;
             if (SnowGui::IsSnowfallEnabled())
                 PhysicalSnow_AccumulateSurface(point.x, point.y, point.z, dt, kSideExposure);
             RememberSurfacePointPatch(point, normal, hitPoint.GetSurfaceTypeA());
         }
+    }
 }
 
 void UpdateWorldSnow(CCamera* camera) {
