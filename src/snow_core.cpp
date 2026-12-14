@@ -2,7 +2,7 @@
 
 namespace physical_snow {
 struct Settings {
-    float snowfall_rate = 0.25f;
+    float snowfall_rate = 0.8f;
     float accumulation_rate = 0.02f;
     float melt_rate = 0.001f;
 };
@@ -32,7 +32,7 @@ float PhysicalSnow_GetBuildVersion() { return 0.1f; }
 
 extern "C" __attribute__((visibility("default")))
 void PhysicalSnow_SetSnowfall(float amount) {
-    physical_snow::settings.snowfall_rate = physical_snow::clamp01(amount);
+    physical_snow::settings.snowfall_rate = std::max(0.0f, std::min(2.0f, amount));
 }
 
 extern "C" __attribute__((visibility("default")))
