@@ -8,9 +8,10 @@ Target build: GTA SA Android 2.10, ARM64 (`arm64-v8a`), AML plugin scaffold.
 
 - AML shared-library target: `libPhysicalSnow.so`.
 - ImGui-based in-game control window.
-- Screen-space snowfall overlay with a fixed pool of 220 flakes.
+- Screen-space snowfall overlay with a fixed pool of 900 flakes.
 - Snowfall enable/disable checkbox.
-- Adjustable snowfall density and wind direction.
+- Adjustable snowfall density (0–2x), flake size, and wind direction.
+- Compact draggable snowflake-icon launcher for opening/closing the settings window.
 - Frame-time delta is clamped to reduce large simulation jumps after pauses.
 
 ## Not implemented yet
