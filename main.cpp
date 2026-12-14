@@ -32,7 +32,7 @@ struct SnowSurfacePatch {
     float compression = 0.0f;
     bool valid = false;
 };
-constexpr unsigned int kMaxSurfacePatches = 2048;
+constexpr unsigned int kMaxSurfacePatches = 768;
 constexpr unsigned int kMaxPowderParticles = 96;
 struct SnowPowderParticle {
     CVector position{};
@@ -157,7 +157,7 @@ void DrawSnowSurfacePatches(bool fromIdle) {
     RwIm3DVertex* vertices = g_snowVertices;
     unsigned int count = 0;
     const CVector& camera = TheCamera.GetPosition();
-    const float renderDistance = GetSnowRenderDistance();
+    const float renderDistance = std::min(GetSnowRenderDistance(), 110.0f);
     const float renderDistanceSq = renderDistance * renderDistance;
     for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
         const SnowSurfacePatch& patch = g_surfacePatches[i];
@@ -461,25 +461,25 @@ void UpdateContactSnow(float dt) {
 
 // Spread collision queries over several camera updates instead of issuing a
 // dense ray grid in one frame. Objects are sampled for tree/prop surfaces.
-void SampleGroundSnow(const CVector& cameraPosition, float dt) {
-    // Tight grid improves detection of small street props without a large
-    // one-frame collision burst.
-    constexpr int kGridSide = 9;
+void SampleGroundSnow(const CVector& centerPosition, float dt) {
+    // Sample around the player rather than the elevated camera. A wider grid
+    // gives the renderer actual ground patches in the visible play area.
+    constexpr int kGridSide = 13;
     constexpr int kGridCount = kGridSide * kGridSide;
-    constexpr int kSamplesPerUpdate = 16;
-    constexpr float kSpacing = 1.0f;
+    constexpr int kSamplesPerUpdate = 12;
+    constexpr float kSpacing = 3.5f;
 
     for (int i = 0; i < kSamplesPerUpdate; ++i) {
         const unsigned int index = g_surfaceSampleIndex++ % kGridCount;
         const int gx = static_cast<int>(index % kGridSide) - kGridSide / 2;
         const int gy = static_cast<int>(index / kGridSide) - kGridSide / 2;
-        CVector start(cameraPosition.x + gx * kSpacing,
-                      cameraPosition.y + gy * kSpacing,
-                      cameraPosition.z + 80.0f);
+        CVector start(centerPosition.x + gx * kSpacing,
+                      centerPosition.y + gy * kSpacing,
+                      centerPosition.z + 80.0f);
         CColPoint hitPoint{};
         CEntity* hitEntity = nullptr;
         const bool hit = CWorld::ProcessVerticalLine(
-            start, start.z - 120.0f, hitPoint, hitEntity,
+            start, centerPosition.z - 20.0f, hitPoint, hitEntity,
             true, false, false, true, false, false, nullptr);
         if (!hit || !CanHoldSnow(hitPoint.GetSurfaceTypeA())) continue;
 
@@ -499,20 +499,18 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
 
     // Vertical rays only find upward-facing surfaces. Add a small, time-sliced
     // horizontal sample fan so building facades and tree trunks can receive snow.
-    constexpr float directions[8][2] = {
-        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f},
-        {0.7071f, 0.7071f}, {-0.7071f, 0.7071f},
-        {0.7071f, -0.7071f}, {-0.7071f, -0.7071f}
+    constexpr float directions[4][2] = {
+        {1.0f, 0.0f}, {-1.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, -1.0f}
     };
-    // Two height bands catch street furniture and taller props. Each query
-    // stops at the first collision, preserving overhead occlusion.
-    constexpr float heightOffsets[2] = {-0.5f, 1.8f};
-    for (int h = 0; h < 2; ++h) {
-        for (int d = 0; d < 8; ++d) {
-            const CVector start(cameraPosition.x, cameraPosition.y,
-                                cameraPosition.z + heightOffsets[h]);
-            const CVector end(start.x + directions[d][0] * 8.0f,
-                              start.y + directions[d][1] * 8.0f,
+    // Four cardinal facade/prop probes are throttled to every other world
+    // update to avoid the old 16 line-of-sight queries per tick.
+    static unsigned int sideProbeTick = 0;
+    if ((++sideProbeTick & 1u) == 0u) {
+        for (int d = 0; d < 4; ++d) {
+            const CVector start(centerPosition.x, centerPosition.y,
+                                centerPosition.z + 1.0f);
+            const CVector end(start.x + directions[d][0] * 6.0f,
+                              start.y + directions[d][1] * 6.0f,
                               start.z);
             CColPoint hitPoint{};
             CEntity* hitEntity = nullptr;
@@ -548,7 +546,10 @@ void UpdateWorldSnow(CCamera* camera) {
     const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.25f);
     g_worldSnowUpdateAccumulator = 0.0f;
     PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
-    SampleGroundSnow(*position, updateDt);
+    CVector sampleCenter = *position;
+    if (CPlayerPed* ped = FindPlayerPed(0))
+        sampleCenter = ped->GetPosition();
+    SampleGroundSnow(sampleCenter, updateDt);
     UpdateContactSnow(updateDt);
 }
 
