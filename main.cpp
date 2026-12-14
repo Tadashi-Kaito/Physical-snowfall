@@ -85,7 +85,9 @@ void RememberSurfacePointPatch(const CVector& center, const CVector& normal, uns
     patch.surface=surface; SetPatchGeometry(patch,center,normal); patch.valid=true;
 }
 
-void DrawSnowSurfacePatches() {
+void DrawSnowSurfacePatches(bool fromIdle) {
+    (void)fromIdle;
+    EnsureSnowTexture();
     RwIm3DVertex* vertices = g_snowVertices;
     unsigned int count = 0;
     const CVector& camera = TheCamera.GetPosition();
@@ -100,17 +102,16 @@ void DrawSnowSurfacePatches() {
         if (depth < 0.0005f) continue;
         const unsigned char alpha = static_cast<unsigned char>(
             std::max(35.0f, std::min(225.0f, 35.0f + depth * 190.0f)));
-        for (int v = 0; v < 3; ++v) {
-            RwIm3DVertex& out = vertices[count++];
-            const CVector& p = patch.vertices[v];
-            out.x = p.x + patch.normal.x * 0.012f;
-            out.y = p.y + patch.normal.y * 0.012f;
-            out.z = p.z + patch.normal.z * 0.012f;
-            out.normal.x = patch.normal.x;
-            out.normal.y = patch.normal.y;
-            out.normal.z = patch.normal.z;
-            out.r = 238; out.g = 246; out.b = 255; out.a = alpha;
-            out.u = 0.0f; out.v = 0.0f;
+        constexpr int order[6] = {0,1,2,0,2,3};
+        constexpr float uv[4][2] = {{0,0},{1,0},{1,1},{0,1}};
+        for (int v=0; v<6; ++v) {
+            const int corner=order[v];
+            RwIm3DVertex& out=vertices[count++];
+            const CVector& p=patch.vertices[corner];
+            out.x=p.x+patch.normal.x*0.025f; out.y=p.y+patch.normal.y*0.025f; out.z=p.z+patch.normal.z*0.025f;
+            out.normal.x=patch.normal.x; out.normal.y=patch.normal.y; out.normal.z=patch.normal.z;
+            out.r=255; out.g=255; out.b=255; out.a=alpha;
+            out.u=uv[corner][0]; out.v=uv[corner][1];
         }
     }
     if (count == 0) return;
@@ -127,7 +128,7 @@ void DrawSnowSurfacePatches() {
     RwRenderStateGet(rwRENDERSTATEDESTBLEND, &oldDst);
     RwRenderStateGet(rwRENDERSTATECULLMODE, &oldCull);
 
-    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, g_snowTexture ? g_snowTexture->raster : nullptr);
     RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)(intptr_t)1);
     RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)(intptr_t)0);
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)(intptr_t)1);
@@ -135,7 +136,7 @@ void DrawSnowSurfacePatches() {
     RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
     RwRenderStateSet(rwRENDERSTATECULLMODE, (void*)rwCULLMODECULLNONE);
 
-    if (RwIm3DTransform(vertices, count, nullptr, rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA)) {
+    if (RwIm3DTransform(vertices, count, nullptr, rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA | (g_snowTexture ? rwIM3D_VERTEXUV : 0))) {
         RwIm3DRenderPrimitive(rwPRIMTYPETRILIST);
         RwIm3DEnd();
     }
@@ -232,7 +233,7 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
     constexpr int kGridSide = 7;
     constexpr int kGridCount = kGridSide * kGridSide;
     constexpr int kSamplesPerUpdate = 4;
-    constexpr float kSpacing = 2.5f;
+    constexpr float kSpacing = 1.5f;
 
     for (int i = 0; i < kSamplesPerUpdate; ++i) {
         const unsigned int index = g_surfaceSampleIndex++ % kGridCount;
@@ -312,12 +313,17 @@ void UpdateWorldSnow(CCamera* camera) {
 
 MYMOD(damz.physicalsnow, PhysicalSnow, 0.1, Damz)
 
+void ShutdownPhysicalSnow() {
+    if (g_snowTexture) { RwTextureDestroy(g_snowTexture); g_snowTexture=nullptr; }
+    SnowGui::Shutdown();
+}
+
 ON_MOD_LOAD() {
     logger->SetTag("Physical Snow");
     logger->Info("Physical Snow AML plugin loading...");
     ImGui_ImplRenderWare_Init(SnowGui::Draw);
     Events::processCameraEvent += UpdateWorldSnow;
-    Events::roadsRenderEvent.after += DrawSnowSurfacePatches;
-    Events::shutdownRwEvent += SnowGui::Shutdown;
-    logger->Info("Physical Snow loaded; time-sliced ground collision sampler installed.");
+    Events::frameEndEvent.before += DrawSnowSurfacePatches;
+    Events::shutdownRwEvent += ShutdownPhysicalSnow;
+    logger->Info("Physical Snow loaded; textured surface overlay and time-sliced sampler installed.");
 }
