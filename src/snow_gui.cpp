@@ -90,7 +90,6 @@ namespace {
     }
 
     void DrawSnowfall() {
-        if (!g_enabled) return;
         ImGuiIO& io = ImGui::GetIO();
         const float width = io.DisplaySize.x;
         const float height = io.DisplaySize.y;
@@ -99,6 +98,7 @@ namespace {
 
         const float dt = std::max(0.0f, std::min(io.DeltaTime, 0.05f));
         UpdateStorm(dt);
+        if (!g_enabled) return;
         const float base = PhysicalSnow_GetSnowfall();
         const float stormBoost = g_storm_phase == StormPhase::Active
             ? (g_storm_peak - 1.0f) * g_storm_blend
@@ -124,6 +124,12 @@ namespace {
 }
 
 bool IsSnowfallEnabled() { return g_enabled; }
+float GetWorldSnowMultiplier() {
+    const float stormBoost = g_storm_phase == StormPhase::Active
+        ? (g_storm_peak - 1.0f) * g_storm_blend
+        : (g_storm_phase == StormPhase::Fading ? 0.55f * g_storm_blend : 0.0f);
+    return std::max(0.0f, std::min(2.5f, 1.0f + stormBoost));
+}
 
 void Draw() {
     DrawSnowfall();
