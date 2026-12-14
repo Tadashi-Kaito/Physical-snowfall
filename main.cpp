@@ -249,17 +249,15 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
                       cameraPosition.z + 80.0f);
         CColPoint hitPoint{};
         CEntity* hitEntity = nullptr;
-        CStoredCollPoly storedPoly{};
         const bool hit = CWorld::ProcessVerticalLine(
             start, start.z - 120.0f, hitPoint, hitEntity,
-            true, false, false, true, false, false, &storedPoly);
+            true, false, false, true, false, false, nullptr);
         if (!hit || !CanHoldSnow(hitPoint.GetSurfaceTypeA())) continue;
 
         const float normalZ = hitPoint.GetNormal().z;
         if (!std::isfinite(normalZ) || normalZ < 0.55f) continue;
         const float exposure = std::max(0.0f, std::min(1.0f, normalZ));
         const CVector& hitPosition = hitPoint.GetPosition();
-        const CVector& hitNormal = hitPoint.GetNormal();
         if (!std::isfinite(hitPosition.x) || !std::isfinite(hitPosition.y) ||
             !std::isfinite(hitPosition.z)) continue;
         PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, hitPosition.z, dt, exposure);
