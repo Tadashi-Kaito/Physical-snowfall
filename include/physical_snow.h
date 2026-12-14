@@ -23,3 +23,15 @@ void PhysicalSnow_ClearWorldSnow(void);
 #ifdef __cplusplus
 }
 #endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+unsigned int PhysicalSnow_DebugPatchCount(void);
+unsigned int PhysicalSnow_DebugVisiblePatchCount(void);
+unsigned int PhysicalSnow_DebugAcceptedSamples(void);
+unsigned int PhysicalSnow_DebugRenderCalls(void);
+bool PhysicalSnow_DebugTextureLoaded(void);
+#ifdef __cplusplus
+}
+#endif
