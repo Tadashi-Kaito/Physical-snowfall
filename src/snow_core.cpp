@@ -144,7 +144,8 @@ void update_world_area(float world_x, float world_y, float radius,
 }
 
 void accumulate_surface(float world_x, float world_y, float world_z, float delta_seconds, float exposure) {
-    if (!settings.enabled || !std::isfinite(world_x) || !std::isfinite(world_y)) return;
+    if (!settings.enabled || !std::isfinite(world_x) || !std::isfinite(world_y) ||
+        !std::isfinite(world_z)) return;
     const float dt = clampf(delta_seconds, 0.0f, 0.25f);
     const float exposed = clampf(exposure, 0.0f, 1.0f);
     if (dt <= 0.0f || exposed <= 0.0f) return;
