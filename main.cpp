@@ -33,7 +33,19 @@ struct SnowSurfacePatch {
     bool valid = false;
 };
 constexpr unsigned int kMaxSurfacePatches = 2048;
-RwIm3DVertex g_snowVertices[kMaxSurfacePatches * 6]{};
+constexpr unsigned int kMaxPowderParticles = 96;
+struct SnowPowderParticle {
+    CVector position{};
+    CVector velocity{};
+    float life = 0.0f;
+    float maxLife = 0.0f;
+    float size = 0.0f;
+    bool active = false;
+};
+SnowPowderParticle g_powderParticles[kMaxPowderParticles]{};
+unsigned int g_powderCursor = 0;
+uint32_t g_powderSeed = 0x51A7u;
+RwIm3DVertex g_snowVertices[(kMaxSurfacePatches + kMaxPowderParticles) * 6]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
 
@@ -98,6 +110,47 @@ float GetSnowRenderDistance() {
     return 300.0f;
 }
 
+void SpawnSnowPowder(const CVector& contact, const CVector& travel, unsigned int count, float strength) {
+    const float travelLength = std::sqrt(travel.x * travel.x + travel.y * travel.y);
+    const float tx = travelLength > 0.001f ? travel.x / travelLength : 1.0f;
+    const float ty = travelLength > 0.001f ? travel.y / travelLength : 0.0f;
+    const float sideX = -ty;
+    const float sideY = tx;
+    for (unsigned int i = 0; i < count; ++i) {
+        g_powderSeed = g_powderSeed * 1664525u + 1013904223u;
+        const float a = static_cast<float>((g_powderSeed >> 8) & 0xFFFFu) / 65535.0f;
+        g_powderSeed = g_powderSeed * 1664525u + 1013904223u;
+        const float b = static_cast<float>((g_powderSeed >> 8) & 0xFFFFu) / 65535.0f;
+        SnowPowderParticle& p = g_powderParticles[g_powderCursor++ % kMaxPowderParticles];
+        const float side = (a - 0.5f) * 2.0f;
+        const float rear = (b - 0.25f) * 1.2f;
+        p.position = CVector(contact.x + sideX * side * 0.12f,
+                             contact.y + sideY * side * 0.12f,
+                             contact.z + 0.035f);
+        p.velocity = CVector(sideX * side * strength - tx * rear * strength * 0.25f,
+                             sideY * side * strength - ty * rear * strength * 0.25f,
+                             0.18f + b * strength * 0.75f);
+        p.life = p.maxLife = 0.28f + a * 0.32f;
+        p.size = 0.035f + b * 0.045f;
+        p.active = true;
+    }
+}
+
+void UpdateSnowPowder(float dt) {
+    const float step = std::max(0.0f, std::min(dt, 0.25f));
+    for (SnowPowderParticle& p : g_powderParticles) {
+        if (!p.active) continue;
+        p.life -= step;
+        if (p.life <= 0.0f) { p.active = false; continue; }
+        p.position.x += p.velocity.x * step;
+        p.position.y += p.velocity.y * step;
+        p.position.z += p.velocity.z * step;
+        p.velocity.z -= 0.85f * step;
+        p.velocity.x *= 0.985f;
+        p.velocity.y *= 0.985f;
+    }
+}
+
 void DrawSnowSurfacePatches(bool fromIdle) {
     (void)fromIdle;
     EnsureSnowTexture();
@@ -129,6 +182,30 @@ void DrawSnowSurfacePatches(bool fromIdle) {
             out.normal.x=patch.normal.x; out.normal.y=patch.normal.y; out.normal.z=patch.normal.z;
             out.r=255; out.g=255; out.b=255; out.a=alpha;
             out.u=uv[corner][0]; out.v=uv[corner][1];
+        }
+    }
+    // Short-lived powder flecks are emitted only by foot/tire contact.
+    for (const SnowPowderParticle& p : g_powderParticles) {
+        if (!p.active || count + 6 > (kMaxSurfacePatches + kMaxPowderParticles) * 6) continue;
+        const float fade = std::max(0.0f, std::min(1.0f, p.life / p.maxLife));
+        const unsigned char a = static_cast<unsigned char>(fade * 220.0f);
+        const float h = p.size;
+        const CVector corners[4] = {
+            CVector(p.position.x - h, p.position.y - h, p.position.z),
+            CVector(p.position.x + h, p.position.y - h, p.position.z),
+            CVector(p.position.x + h, p.position.y + h, p.position.z),
+            CVector(p.position.x - h, p.position.y + h, p.position.z)
+        };
+        constexpr int particleOrder[6] = {0,1,2,0,2,3};
+        constexpr float particleUv[4][2] = {{0,0},{1,0},{1,1},{0,1}};
+        for (int v = 0; v < 6; ++v) {
+            const int corner = particleOrder[v];
+            RwIm3DVertex& out = vertices[count++];
+            const CVector& point = corners[corner];
+            out.x = point.x; out.y = point.y; out.z = point.z;
+            out.normal.x = 0.0f; out.normal.y = 0.0f; out.normal.z = 1.0f;
+            out.r = 245; out.g = 248; out.b = 255; out.a = a;
+            out.u = particleUv[corner][0]; out.v = particleUv[corner][1];
         }
     }
     if (count == 0) return;
@@ -284,6 +361,7 @@ bool FindContactSnowSurface(const CVector& position, CVector& outPoint) {
 }
 
 void UpdateContactSnow(float dt) {
+    UpdateSnowPowder(dt);
     const float recovery = std::max(0.0f, dt) * 0.025f;
     for (unsigned int i = 0; i < kMaxSurfacePatches; ++i) {
         SnowSurfacePatch& patch = g_surfacePatches[i];
@@ -317,11 +395,30 @@ void UpdateContactSnow(float dt) {
                                       y + forward.y * axle * 0.85f + right.y * side * 0.68f,
                                       current.z);
                         CVector contact{};
-                        if (FindContactSnowSurface(wheel, contact))
+                        if (FindContactSnowSurface(wheel, contact)) {
                             CompressNearbySnow(contact, 0.42f, 0.42f);
+                            if (step == steps) {
+                                const CVector travel(dx, dy, 0.0f);
+                                SpawnSnowPowder(contact, travel, 3, 0.85f);
+                            }
+                        }
                     }
                 }
             }
+        }
+        if (g_havePreviousVehiclePosition) {
+            const CVector forward = vehicle->GetForward();
+            const CVector right = vehicle->GetRight();
+            const CVector wheelLeft(current.x - forward.x * 0.85f - right.x * 0.68f,
+                                    current.y - forward.y * 0.85f - right.y * 0.68f, current.z);
+            const CVector wheelRight(current.x + forward.x * 0.85f + right.x * 0.68f,
+                                     current.y + forward.y * 0.85f + right.y * 0.68f, current.z);
+            PhysicalSnow_StampTireTrack(g_previousVehiclePosition.x - forward.x * 0.85f - right.x * 0.68f,
+                                        g_previousVehiclePosition.y - forward.y * 0.85f - right.y * 0.68f,
+                                        wheelLeft.x, wheelLeft.y, 0.32f, 0.55f);
+            PhysicalSnow_StampTireTrack(g_previousVehiclePosition.x + forward.x * 0.85f + right.x * 0.68f,
+                                        g_previousVehiclePosition.y + forward.y * 0.85f + right.y * 0.68f,
+                                        wheelRight.x, wheelRight.y, 0.32f, 0.55f);
         }
         g_previousVehiclePosition = current;
         g_havePreviousVehiclePosition = true;
@@ -346,8 +443,13 @@ void UpdateContactSnow(float dt) {
                              current.y - forward.y * 0.18f + right.y * side,
                              current.z);
                 CVector contact{};
-                if (FindContactSnowSurface(foot, contact))
+                if (FindContactSnowSurface(foot, contact)) {
                     CompressNearbySnow(contact, 0.34f, 0.30f);
+                    const CVector travel(dx, dy, 0.0f);
+                    SpawnSnowPowder(contact, travel, 2, 0.48f);
+                }
+                PhysicalSnow_StampFootprint(contact.x, contact.y, 0.22f, 0.34f,
+                                           std::atan2(forward.y, forward.x), 0.35f);
                 g_footstepDistance = std::fmod(g_footstepDistance, 0.48f);
             }
         }
