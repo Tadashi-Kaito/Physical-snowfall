@@ -1,39 +1,206 @@
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 namespace physical_snow {
+namespace {
+constexpr int kCellCount = 4096;
+constexpr float kCellSize = 8.0f;
+constexpr float kMaxUpdateRadius = 64.0f;
+constexpr float kMaxDepth = 1.0f;
+
 struct Settings {
     float snowfall_rate = 0.8f;
     float accumulation_rate = 0.02f;
     float melt_rate = 0.001f;
+    bool enabled = true;
 };
-static Settings settings{};
 
-static float clamp01(float value) {
-    return std::max(0.0f, std::min(1.0f, value));
-}
-struct Surface { float depth = 0.0f; };
+struct SnowCell {
+    int x = 0;
+    int y = 0;
+    float depth = 0.0f;
+    uint32_t stamp = 0;
+    bool occupied = false;
+};
 
-// Simulation core only: game integration must provide time, exposure,
-// weather state and render the resulting surface depth.
-void update_surface(Surface& surface, float delta_seconds,
-                    float exposure, bool snowing, bool warm_weather) {
-    const float dt = std::max(0.0f, std::min(delta_seconds, 0.25f));
-    const float exposed = clamp01(exposure);
-    if (snowing)
-        surface.depth += settings.snowfall_rate * settings.accumulation_rate * exposed * dt;
-    else if (warm_weather)
-        surface.depth -= settings.melt_rate * dt;
-    surface.depth = clamp01(surface.depth);
+Settings settings{};
+SnowCell cells[kCellCount]{};
+uint32_t clock_stamp = 1;
+
+float clampf(float v, float lo, float hi) {
+    return std::max(lo, std::min(hi, v));
 }
+
+int cell_coord(float world) {
+    return static_cast<int>(std::floor(world / kCellSize));
 }
+
+uint32_t hash_cell(int x, int y) {
+    uint32_t h = static_cast<uint32_t>(x) * 0x8DA6B343u;
+    h ^= static_cast<uint32_t>(y) * 0xD8163841u;
+    h ^= h >> 13;
+    h *= 0x85EBCA6Bu;
+    h ^= h >> 16;
+    return h % kCellCount;
+}
+
+SnowCell& find_cell(int x, int y, bool create) {
+    const uint32_t start = hash_cell(x, y);
+    SnowCell* oldest = &cells[start];
+    for (int probe = 0; probe < kCellCount; ++probe) {
+        SnowCell& cell = cells[(start + static_cast<uint32_t>(probe)) % kCellCount];
+        if (cell.occupied && cell.x == x && cell.y == y) {
+            cell.stamp = ++clock_stamp;
+            return cell;
+        }
+        if (!cell.occupied) {
+            if (!create) return cell;
+            cell = {x, y, 0.0f, ++clock_stamp, true};
+            return cell;
+        }
+        if (cell.stamp < oldest->stamp) oldest = &cell;
+    }
+    if (!create) return cells[start];
+    *oldest = {x, y, 0.0f, ++clock_stamp, true};
+    return *oldest;
+}
+} // namespace
+
+void set_snowfall(float amount) {
+    settings.snowfall_rate = clampf(amount, 0.0f, 2.0f);
+}
+
+float get_snowfall() {
+    return settings.snowfall_rate;
+}
+
+void set_enabled(bool enabled) {
+    settings.enabled = enabled;
+}
+
+void update_world_area(float world_x, float world_y, float radius,
+                       float delta_seconds, float exposure,
+                       bool snowing, bool warm_weather) {
+    if (!settings.enabled || !std::isfinite(world_x) || !std::isfinite(world_y))
+        return;
+
+    const float r = clampf(radius, 0.0f, kMaxUpdateRadius);
+    const float dt = clampf(delta_seconds, 0.0f, 0.25f);
+    const float exposed = clampf(exposure, 0.0f, 1.0f);
+    if (dt <= 0.0f) return;
+
+    const int min_x = cell_coord(world_x - r);
+    const int max_x = cell_coord(world_x + r);
+    const int min_y = cell_coord(world_y - r);
+    const int max_y = cell_coord(world_y + r);
+    const float radius_sq = r * r;
+
+    for (int cy = min_y; cy <= max_y; ++cy) {
+        for (int cx = min_x; cx <= max_x; ++cx) {
+            const float sx = (static_cast<float>(cx) + 0.5f) * kCellSize;
+            const float sy = (static_cast<float>(cy) + 0.5f) * kCellSize;
+            const float dx = sx - world_x;
+            const float dy = sy - world_y;
+            const float distance_sq = dx * dx + dy * dy;
+            if (r > 0.0f && distance_sq > radius_sq) continue;
+
+            SnowCell& cell = find_cell(cx, cy, snowing || warm_weather);
+            if (!cell.occupied) continue;
+            const float distance_factor = r > 0.0f
+                ? 1.0f - clampf(std::sqrt(distance_sq) / r, 0.0f, 1.0f)
+                : 1.0f;
+            if (snowing) {
+                cell.depth += settings.snowfall_rate * settings.accumulation_rate *
+                              exposed * distance_factor * dt;
+            } else if (warm_weather) {
+                cell.depth -= settings.melt_rate * dt;
+            }
+            cell.depth = clampf(cell.depth, 0.0f, kMaxDepth);
+        }
+    }
+}
+
+float get_world_snow_depth(float world_x, float world_y) {
+    if (!std::isfinite(world_x) || !std::isfinite(world_y)) return 0.0f;
+    const int cx = cell_coord(world_x);
+    const int cy = cell_coord(world_y);
+    const SnowCell& cell = find_cell(cx, cy, false);
+    return cell.occupied ? cell.depth : 0.0f;
+}
+
+void stamp_tire_track(float start_x, float start_y, float end_x, float end_y,
+                      float track_width, float compression) {
+    if (!settings.enabled || !std::isfinite(start_x) || !std::isfinite(start_y) ||
+        !std::isfinite(end_x) || !std::isfinite(end_y)) return;
+
+    const float dx = end_x - start_x;
+    const float dy = end_y - start_y;
+    const float length = std::sqrt(dx * dx + dy * dy);
+    const float width = clampf(track_width, 0.25f, 4.0f);
+    const float amount = clampf(compression, 0.0f, 1.0f);
+    const int steps = std::max(1, static_cast<int>(std::ceil(length / (kCellSize * 0.5f))));
+    const int side_steps = std::max(1, static_cast<int>(std::ceil(width / (kCellSize * 0.5f))));
+
+    for (int i = 0; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        const float px = start_x + dx * t;
+        const float py = start_y + dy * t;
+        for (int side = -side_steps; side <= side_steps; ++side) {
+            const float offset = static_cast<float>(side) * (width / side_steps);
+            const float nx = length > 0.001f ? -dy / length : 0.0f;
+            const float ny = length > 0.001f ? dx / length : 1.0f;
+            SnowCell& cell = find_cell(cell_coord(px + nx * offset),
+                                       cell_coord(py + ny * offset), false);
+            if (cell.occupied) cell.depth *= (1.0f - amount);
+        }
+    }
+}
+
+void clear_world_snow() {
+    for (int i = 0; i < kCellCount; ++i) cells[i] = SnowCell{};
+    clock_stamp = 1;
+}
+} // namespace physical_snow
 
 extern "C" __attribute__((visibility("default")))
-float PhysicalSnow_GetBuildVersion() { return 0.1f; }
+float PhysicalSnow_GetBuildVersion() { return 0.2f; }
 
 extern "C" __attribute__((visibility("default")))
 void PhysicalSnow_SetSnowfall(float amount) {
-    physical_snow::settings.snowfall_rate = std::max(0.0f, std::min(2.0f, amount));
+    physical_snow::set_snowfall(amount);
 }
 
 extern "C" __attribute__((visibility("default")))
-float PhysicalSnow_GetSnowfall() { return physical_snow::settings.snowfall_rate; }
+float PhysicalSnow_GetSnowfall() {
+    return physical_snow::get_snowfall();
+}
+
+extern "C" __attribute__((visibility("default")))
+void PhysicalSnow_SetWorldSnowEnabled(bool enabled) {
+    physical_snow::set_enabled(enabled);
+}
+
+extern "C" __attribute__((visibility("default")))
+void PhysicalSnow_UpdateWorldArea(float x, float y, float radius, float delta_seconds,
+                                  float exposure, bool snowing, bool warm_weather) {
+    physical_snow::update_world_area(x, y, radius, delta_seconds,
+                                     exposure, snowing, warm_weather);
+}
+
+extern "C" __attribute__((visibility("default")))
+float PhysicalSnow_GetWorldSnowDepth(float x, float y) {
+    return physical_snow::get_world_snow_depth(x, y);
+}
+
+extern "C" __attribute__((visibility("default")))
+void PhysicalSnow_StampTireTrack(float start_x, float start_y, float end_x, float end_y,
+                                 float track_width, float compression) {
+    physical_snow::stamp_tire_track(start_x, start_y, end_x, end_y,
+                                    track_width, compression);
+}
+
+extern "C" __attribute__((visibility("default")))
+void PhysicalSnow_ClearWorldSnow() {
+    physical_snow::clear_world_snow();
+}
