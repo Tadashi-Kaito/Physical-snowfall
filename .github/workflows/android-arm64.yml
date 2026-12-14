@@ -36,3 +36,10 @@ jobs:
           name: PhysicalSnow-AML-Android-2.10-ARM64
           path: libs/arm64-v8a/libPhysicalSnow.so
           if-no-files-found: error
+
+      - name: Upload DamzMods texture assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhysicalSnow-DamzMods-Assets
+          path: DamzMods/
+          if-no-files-found: error
