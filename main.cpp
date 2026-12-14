@@ -447,9 +447,9 @@ void UpdateContactSnow(float dt) {
                     CompressNearbySnow(contact, 0.34f, 0.30f);
                     const CVector travel(dx, dy, 0.0f);
                     SpawnSnowPowder(contact, travel, 2, 0.48f);
+                    PhysicalSnow_StampFootprint(contact.x, contact.y, 0.22f, 0.34f,
+                                                std::atan2(forward.y, forward.x), 0.35f);
                 }
-                PhysicalSnow_StampFootprint(contact.x, contact.y, 0.22f, 0.34f,
-                                           std::atan2(forward.y, forward.x), 0.35f);
                 g_footstepDistance = std::fmod(g_footstepDistance, 0.48f);
             }
         }
