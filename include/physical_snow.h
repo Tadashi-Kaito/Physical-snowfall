@@ -9,6 +9,7 @@ void PhysicalSnow_SetWorldSnowEnabled(bool enabled);
 void PhysicalSnow_SetWeatherMultiplier(float multiplier);
 void PhysicalSnow_UpdateWorldArea(float x, float y, float radius, float delta_seconds,
                                   float exposure, bool snowing, bool warm_weather);
+void PhysicalSnow_AccumulateSurface(float x, float y, float delta_seconds, float exposure);
 float PhysicalSnow_GetWorldSnowDepth(float x, float y);
 // tire_width is the width of an individual tire in GTA world units.
 // Call once per wheel path; do not pass the full axle/vehicle width.
