@@ -8,6 +8,7 @@
 namespace SnowGui {
 namespace {
     bool g_enabled = true;
+    bool g_menu_open = true;
     float g_wind = 0.12f;
 
     // Fixed-size particle pool: no per-frame heap allocations.
@@ -63,19 +64,35 @@ namespace {
 void Draw() {
     DrawSnowfall();
 
-    if (ImGui::Begin("Physical Snow - Damz")) {
-        ImGui::TextUnformatted("GTA SA Android 2.10 | ARM64");
-        ImGui::Checkbox("Enable snowfall", &g_enabled);
-        float amount = PhysicalSnow_GetSnowfall();
-        if (ImGui::SliderFloat("Snowfall density", &amount, 0.0f, 1.0f, "%.2f"))
-            PhysicalSnow_SetSnowfall(amount);
-        ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.2f");
-        ImGui::Text("Visible flakes: %d / %d",
-                    static_cast<int>(PhysicalSnow_GetSnowfall() * kMaxFlakes), kMaxFlakes);
-        ImGui::Separator();
-        ImGui::TextWrapped("This build renders screen-space snowfall. World snow coverage, vehicle accumulation and tire tracks are not implemented yet.");
+    // Keep a compact launcher on screen so the settings window can always
+    // be reopened after pressing its title-bar close button.
+    ImGui::SetNextWindowPos(ImVec2(18.0f, 82.0f), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowBgAlpha(0.78f);
+    if (ImGui::Begin("Physical Snow Toggle", nullptr,
+                     ImGuiWindowFlags_AlwaysAutoResize |
+                     ImGuiWindowFlags_NoTitleBar |
+                     ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_NoSavedSettings)) {
+        if (ImGui::Button(g_menu_open ? "Snow: Hide settings" : "Snow: Open settings"))
+            g_menu_open = !g_menu_open;
     }
     ImGui::End();
+
+    if (g_menu_open) {
+        if (ImGui::Begin("Physical Snow - Damz", &g_menu_open)) {
+            ImGui::TextUnformatted("GTA SA Android 2.10 | ARM64");
+            ImGui::Checkbox("Enable snowfall", &g_enabled);
+            float amount = PhysicalSnow_GetSnowfall();
+            if (ImGui::SliderFloat("Snowfall density", &amount, 0.0f, 1.0f, "%.2f"))
+                PhysicalSnow_SetSnowfall(amount);
+            ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.2f");
+            ImGui::Text("Visible flakes: %d / %d",
+                        static_cast<int>(PhysicalSnow_GetSnowfall() * kMaxFlakes), kMaxFlakes);
+            ImGui::Separator();
+            ImGui::TextWrapped("This build renders screen-space snowfall. World snow coverage, vehicle accumulation and tire tracks are not implemented yet.");
+        }
+        ImGui::End();
+    }
 }
 
 void Shutdown() {
