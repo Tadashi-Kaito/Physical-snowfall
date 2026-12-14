@@ -2,6 +2,7 @@
 #include "../include/physical_snow.h"
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
 #include <plugin-sdk/game_sa/other/Weather.h>
+#include <plugin-sdk/game_sa/CCamera.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -24,6 +25,9 @@ namespace {
     constexpr int kMaxFlakes = 300;
     Flake g_flakes[kMaxFlakes]{};
     bool g_initialized = false;
+    bool g_haveCameraHeading = false;
+    float g_lastCameraHeading = 0.0f;
+    float g_cameraShiftX = 0.0f;
     uint32_t g_rng = 0xD4A12B37u;
 
     float Random01() {
@@ -115,6 +119,38 @@ namespace {
         return "CALM";
     }
 
+    float WrapAngle(float angle) {
+        constexpr float pi = 3.14159265358979323846f;
+        while (angle > pi) angle -= 2.0f * pi;
+        while (angle < -pi) angle += 2.0f * pi;
+        return angle;
+    }
+
+    void UpdateCameraParallax(float dt) {
+        // Read the game's already-maintained camera heading; no RenderWare camera
+        // allocation or hook is needed. The first sample only initializes state.
+        const float frontX = TheCamera.m_fCamFrontXNorm;
+        const float frontY = TheCamera.m_fCamFrontYNorm;
+        if (!std::isfinite(frontX) || !std::isfinite(frontY) ||
+            (std::fabs(frontX) + std::fabs(frontY)) < 0.001f) return;
+
+        const float heading = std::atan2(frontX, frontY);
+        if (!g_haveCameraHeading) {
+            g_lastCameraHeading = heading;
+            g_haveCameraHeading = true;
+            return;
+        }
+
+        const float delta = WrapAngle(heading - g_lastCameraHeading);
+        g_lastCameraHeading = heading;
+
+        // A slow, bounded screen-space parallax makes flakes respond to camera
+        // rotation without snapping or emptying the visible snow field.
+        const float targetShift = std::max(-0.18f, std::min(0.18f, -delta * 0.42f));
+        g_cameraShiftX += (targetShift - g_cameraShiftX) *
+                          std::max(0.0f, std::min(1.0f, dt * 8.0f));
+    }
+
     void DrawSnowfall() {
         ImGuiIO& io = ImGui::GetIO();
         const float width = io.DisplaySize.x;
@@ -133,7 +169,7 @@ namespace {
         for (int i = 0; i < active; ++i) {
             Flake& f = g_flakes[i];
             f.y += f.speed * dt * (0.65f + intensity * 0.45f);
-            f.x += (g_windX + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;
+            f.x += (g_windX + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;\n            f.x += g_cameraShiftX * dt * 2.2f;
             if (f.y > 1.02f) { f.y = -0.02f; f.x = Random01(); }
             if (f.x < -0.02f) f.x = 1.02f;
             if (f.x > 1.02f) f.x = -0.02f;
