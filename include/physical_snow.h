@@ -6,6 +6,7 @@ float PhysicalSnow_GetBuildVersion(void);
 void PhysicalSnow_SetSnowfall(float amount);
 float PhysicalSnow_GetSnowfall(void);
 void PhysicalSnow_SetWorldSnowEnabled(bool enabled);
+void PhysicalSnow_SetWeatherMultiplier(float multiplier);
 void PhysicalSnow_UpdateWorldArea(float x, float y, float radius, float delta_seconds,
                                   float exposure, bool snowing, bool warm_weather);
 float PhysicalSnow_GetWorldSnowDepth(float x, float y);
