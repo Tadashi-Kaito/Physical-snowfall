@@ -49,6 +49,9 @@ RwIm3DVertex g_snowVertices[(kMaxSurfacePatches + kMaxPowderParticles) * 6]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
 unsigned int g_surfacePatchCount = 0;
+unsigned int g_acceptedSurfaceSamples = 0;
+unsigned int g_visibleSurfacePatches = 0;
+unsigned int g_surfaceRenderCalls = 0;
 float g_surfaceDebugTimer = 0.0f;
 
 RwTexture* g_snowTexture = nullptr;
@@ -223,7 +226,9 @@ void DrawSnowSurfacePatches(bool fromIdle) {
                      g_surfacePatchCount,
                      visiblePatches, count, g_snowTexture ? "loaded" : "fallback");
     }
+    g_visibleSurfacePatches = visiblePatches;
     if (count == 0) return;
+    ++g_surfaceRenderCalls;
 
     RwRaster* oldTexture = nullptr;
     RwBool oldZTest = 1, oldZWrite = 1, oldVertexAlpha = 0;
@@ -508,6 +513,7 @@ void SampleGroundSnow(const CVector& centerPosition, float dt) {
             start, centerPosition.z - 20.0f, hitPoint, hitEntity,
             true, false, false, true, false, false, nullptr);
         if (!hit || !CanHoldSnow(hitPoint.GetSurfaceTypeA())) continue;
+        ++g_acceptedSurfaceSamples;
 
         const CVector& hitNormal = hitPoint.GetNormal();
         const float normalZ = hitNormal.z;
@@ -580,6 +586,12 @@ void UpdateWorldSnow(CCamera* camera) {
 }
 
 } // namespace
+
+extern "C" unsigned int PhysicalSnow_DebugPatchCount() { return g_surfacePatchCount; }
+extern "C" unsigned int PhysicalSnow_DebugVisiblePatchCount() { return g_visibleSurfacePatches; }
+extern "C" unsigned int PhysicalSnow_DebugAcceptedSamples() { return g_acceptedSurfaceSamples; }
+extern "C" unsigned int PhysicalSnow_DebugRenderCalls() { return g_surfaceRenderCalls; }
+extern "C" bool PhysicalSnow_DebugTextureLoaded() { return g_snowTexture != nullptr; }
 
 MYMOD(damz.physicalsnow, PhysicalSnow, 0.1, Damz)
 
