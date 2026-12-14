@@ -283,6 +283,8 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         const float exposure = std::max(0.0f, std::min(1.0f, normalZ));
         const CVector& hitPosition = hitPoint.GetPosition();
         const CVector& hitNormal = hitPoint.GetNormal();
+        if (!std::isfinite(hitPosition.x) || !std::isfinite(hitPosition.y) ||
+            !std::isfinite(hitPosition.z)) continue;
         PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, hitPosition.z, dt, exposure);
         RememberSurfacePatch(storedPoly, hitPosition, hitNormal, hitPoint.GetSurfaceTypeA());
     }
@@ -311,6 +313,8 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
             if (!std::isfinite(normal.x) || !std::isfinite(normal.y) ||
                 !std::isfinite(normal.z) || std::fabs(normal.z) > 0.45f) continue;
             const CVector& point = hitPoint.GetPosition();
+            if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
+                !std::isfinite(point.z)) continue;
             // Side-facing surfaces collect more slowly than upward-facing ground.
             constexpr float kSideExposure = 0.22f;
             PhysicalSnow_AccumulateSurface(point.x, point.y, point.z, dt, kSideExposure);
