@@ -33,7 +33,7 @@ The runtime texture path is resolved from AML's Android game-files directory:
 
 This is still an integration prototype, not proof of complete city coverage. The new base coating only covers collision surfaces discovered around the active camera; it does not yet blanket every map polygon. Small props, fences, traffic lights, complex facades, tree canopies, and vehicles need broader object/geometry coverage. The current vertical first-hit query helps keep ground under bridges and roofs uncoated, but canopy-level occlusion is not yet fully classified. The texture improves the appearance of patches but does not replace reliable surface discovery.
 
-Contact-driven displacement, tire tracks, footprints, and vehicle-body snow interaction remain separate follow-up work after the base surface coating is verified in game. Weather storms remain deferred.
+Contact response now uses local collision checks around the player's moving feet and the four estimated tire contact paths. Contact compresses only nearby upward-facing snow patches; compression recovers slowly and is rendered as a locally thinner/darker coating. This is a first contact-response pass, not yet full powder-particle displacement or vehicle-body snow interaction. Weather storms remain deferred.
 
 ## Installing the texture asset
 
