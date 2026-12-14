@@ -254,7 +254,8 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
             true, false, false, true, false, false, nullptr);
         if (!hit || !CanHoldSnow(hitPoint.GetSurfaceTypeA())) continue;
 
-        const float normalZ = hitPoint.GetNormal().z;
+        const CVector& hitNormal = hitPoint.GetNormal();
+        const float normalZ = hitNormal.z;
         if (!std::isfinite(normalZ) || normalZ < 0.55f) continue;
         const float exposure = std::max(0.0f, std::min(1.0f, normalZ));
         const CVector& hitPosition = hitPoint.GetPosition();
@@ -293,8 +294,7 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
             constexpr float kSideExposure = 0.22f;
             PhysicalSnow_AccumulateSurface(point.x, point.y, point.z, dt, kSideExposure);
             RememberSurfacePointPatch(point, normal, hitPoint.GetSurfaceTypeA());
-        }
-}
+    }
 
 void UpdateWorldSnow(CCamera* camera) {
     if (!camera) return;
@@ -311,7 +311,6 @@ void UpdateWorldSnow(CCamera* camera) {
     PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
     if (SnowGui::IsSnowfallEnabled())
         SampleGroundSnow(*position, updateDt);
-}
 }
 
 MYMOD(damz.physicalsnow, PhysicalSnow, 0.1, Damz)
