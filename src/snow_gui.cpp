@@ -2,7 +2,7 @@
 #include "../include/physical_snow.h"
 #include <plugin-sdk/renderware/imgui/imgui_impl_renderware.h>
 #include <plugin-sdk/game_sa/other/Weather.h>
-#include <plugin-sdk/game_sa/CCamera.h>
+#include <plugin-sdk/game_sa/entity/Camera.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
