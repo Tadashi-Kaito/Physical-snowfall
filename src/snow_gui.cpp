@@ -208,6 +208,12 @@ void Draw() {
             ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.2f");
             ImGui::Separator();
             ImGui::TextUnformatted("Winter surface coverage + contact-ready depth");
+            ImGui::Separator();
+            ImGui::Text("Surface patches: %u", PhysicalSnow_DebugPatchCount());
+            ImGui::Text("Visible patches: %u", PhysicalSnow_DebugVisiblePatchCount());
+            ImGui::Text("Accepted collision samples: %u", PhysicalSnow_DebugAcceptedSamples());
+            ImGui::Text("Surface render calls: %u", PhysicalSnow_DebugRenderCalls());
+            ImGui::Text("Surface texture: %s", PhysicalSnow_DebugTextureLoaded() ? "LOADED" : "NOT LOADED");
             ImGui::Text("Visible flakes: %d / %d",
                         static_cast<int>(std::max(0.0f, std::min(1.0f, PhysicalSnow_GetSnowfall() / 2.0f)) * kMaxFlakes), kMaxFlakes);
             ImGui::Separator();
