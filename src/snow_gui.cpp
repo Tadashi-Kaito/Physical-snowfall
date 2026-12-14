@@ -121,32 +121,63 @@ namespace {
 
         ImGuiIO& io = ImGui::GetIO();
         const bool openRight = g_icon_center.x < io.DisplaySize.x * 0.58f;
+        const float safeY = std::max(104.0f, std::min(io.DisplaySize.y - 104.0f,
+                                                       g_icon_center.y));
         const ImVec2 menuPos(openRight ? g_icon_center.x + 25.0f
                                        : g_icon_center.x - 25.0f,
-                             std::max(92.0f, std::min(io.DisplaySize.y - 92.0f,
-                                                     g_icon_center.y)));
+                             safeY);
         ImGui::SetNextWindowPos(menuPos, ImGuiCond_Always,
                                 ImVec2(openRight ? 0.0f : 1.0f, 0.5f));
-        ImGui::SetNextWindowBgAlpha(0.94f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 9.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(7.0f, 7.0f));
+        ImGui::SetNextWindowBgAlpha(0.97f);
 
-        if (ImGui::Begin("Snowfall", &g_menu_open,
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(13, 21, 33, 246));
+        ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(110, 169, 205, 72));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(35, 49, 65, 220));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, IM_COL32(48, 72, 91, 235));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32(54, 91, 116, 245));
+        ImGui::PushStyleColor(ImGuiCol_SliderGrab, IM_COL32(105, 203, 238, 255));
+        ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, IM_COL32(166, 229, 250, 255));
+        ImGui::PushStyleColor(ImGuiCol_CheckMark, IM_COL32(120, 218, 247, 255));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 13.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 7.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 13.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 9.0f));
+
+        if (ImGui::Begin("##DamzSnowfallPanel", &g_menu_open,
                          ImGuiWindowFlags_AlwaysAutoResize |
+                         ImGuiWindowFlags_NoTitleBar |
                          ImGuiWindowFlags_NoCollapse |
                          ImGuiWindowFlags_NoSavedSettings)) {
-            ImGui::Checkbox("Snowfall", &g_enabled);
+            ImGui::TextColored(ImVec4(0.48f, 0.82f, 0.96f, 1.0f), "SNOWFALL");
+            ImGui::SameLine();
+            ImGui::TextDisabled(" / DAMZ");
+            ImGui::Separator();
+            ImGui::Spacing();
+
+            ImGui::TextUnformatted("Snow effect");
+            ImGui::SameLine();
+            ImGui::Checkbox("##snow_enabled", &g_enabled);
+
             float amount = PhysicalSnow_GetSnowfall();
-            if (ImGui::SliderFloat("Density", &amount, 0.0f, 2.0f, "%.1f"))
+            ImGui::TextDisabled("DENSITY");
+            if (ImGui::SliderFloat("##snow_density", &amount, 0.0f, 2.0f, "%.1f"))
                 PhysicalSnow_SetSnowfall(amount);
-            ImGui::SliderFloat("Flake size", &g_flake_scale, 0.5f, 2.0f, "%.1f");
-            ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.1f");
-            ImGui::TextDisabled("Damz");
+
+            ImGui::TextDisabled("FLAKE SIZE");
+            ImGui::SliderFloat("##snow_size", &g_flake_scale, 0.5f, 2.0f, "%.1f");
+
+            ImGui::TextDisabled("WIND");
+            ImGui::SliderFloat("##snow_wind", &g_wind, -0.8f, 0.8f, "%.1f");
+
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::TextDisabled("LIGHTWEIGHT WEATHER EFFECT");
         }
         ImGui::End();
-        ImGui::PopStyleVar(4);
+        ImGui::PopStyleVar(6);
+        ImGui::PopStyleColor(8);
     }
 }
 
