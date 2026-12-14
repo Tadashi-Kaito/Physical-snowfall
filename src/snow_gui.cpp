@@ -68,12 +68,14 @@ void Draw() {
     // be reopened after pressing its title-bar close button.
     ImGui::SetNextWindowPos(ImVec2(18.0f, 82.0f), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowBgAlpha(0.78f);
-    if (ImGui::Begin("Physical Snow Toggle", nullptr,
+    // The launcher keeps its title bar so the player can drag it to a safe
+    // screen position. Its position is managed by ImGui instead of being
+    // forced every frame.
+    if (ImGui::Begin("Snow Launcher (drag header)", nullptr,
                      ImGuiWindowFlags_AlwaysAutoResize |
-                     ImGuiWindowFlags_NoTitleBar |
                      ImGuiWindowFlags_NoResize |
-                     ImGuiWindowFlags_NoSavedSettings)) {
-        if (ImGui::Button(g_menu_open ? "Snow: Hide settings" : "Snow: Open settings"))
+                     ImGuiWindowFlags_NoCollapse)) {
+        if (ImGui::Button(g_menu_open ? "Hide settings" : "Open settings"))
             g_menu_open = !g_menu_open;
     }
     ImGui::End();
