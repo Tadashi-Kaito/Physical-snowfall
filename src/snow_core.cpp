@@ -4,7 +4,7 @@
 
 namespace physical_snow {
 namespace {
-constexpr int kCellCount = 4096;
+constexpr int kCellCount = 32768; // larger bounded cache keeps snow in recently visited areas
 constexpr float kCellSize = 1.0f; // finer grid for footprints and individual tire widths
 constexpr float kMaxUpdateRadius = 64.0f;
 constexpr float kMaxDepth = 1.0f;
@@ -12,7 +12,7 @@ constexpr float kMaxDepth = 1.0f;
 struct Settings {
     float snowfall_rate = 0.8f;
     float weather_multiplier = 1.0f;
-    float accumulation_rate = 0.02f;
+    float accumulation_rate = 0.04f; // gradual buildup, tuned for visible progress over normal play
     float melt_rate = 0.001f;
     bool enabled = true;
 };
