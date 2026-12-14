@@ -314,6 +314,8 @@ void UpdateWorldSnow(CCamera* camera) {
         SampleGroundSnow(*position, updateDt);
 }
 
+} // namespace
+
 MYMOD(damz.physicalsnow, PhysicalSnow, 0.1, Damz)
 
 ON_MOD_LOAD() {
