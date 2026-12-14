@@ -6,6 +6,7 @@ LOCAL_SRC_FILES := main.cpp \
                    src/snow_gui.cpp \
                    src/snow_core.cpp \
                    mod/logger.cpp \
+                   mod/texture_loader.cpp \
                    plugin-sdk/renderware/imgui/imgui_impl_renderware.cpp \
                    plugin-sdk/renderware/imgui/imgui_shared.cpp \
                    mod/thirdparty/imgui/imgui.cpp \
