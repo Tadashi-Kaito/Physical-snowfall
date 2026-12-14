@@ -11,6 +11,7 @@ constexpr float kMaxDepth = 1.0f;
 
 struct Settings {
     float snowfall_rate = 0.8f;
+    float weather_multiplier = 1.0f;
     float accumulation_rate = 0.02f;
     float melt_rate = 0.001f;
     bool enabled = true;
@@ -97,6 +98,9 @@ void compress_area(float center_x, float center_y, float radius_x, float radius_
 void set_snowfall(float amount) { settings.snowfall_rate = clampf(amount, 0.0f, 2.0f); }
 float get_snowfall() { return settings.snowfall_rate; }
 void set_enabled(bool enabled) { settings.enabled = enabled; }
+void set_weather_multiplier(float multiplier) {
+    settings.weather_multiplier = clampf(multiplier, 0.0f, 2.5f);
+}
 
 void update_world_area(float world_x, float world_y, float radius,
                        float delta_seconds, float exposure,
@@ -126,7 +130,7 @@ void update_world_area(float world_x, float world_y, float radius,
             const float factor = r > 0.0f
                 ? 1.0f - clampf(std::sqrt(distance_sq) / r, 0.0f, 1.0f) : 1.0f;
             if (snowing)
-                cell.depth += settings.snowfall_rate * settings.accumulation_rate *
+                cell.depth += settings.snowfall_rate * settings.weather_multiplier * settings.accumulation_rate *
                               exposed * factor * dt;
             else if (warm_weather)
                 cell.depth -= settings.melt_rate * dt;
@@ -191,6 +195,8 @@ extern "C" __attribute__((visibility("default")))
 float PhysicalSnow_GetSnowfall() { return physical_snow::get_snowfall(); }
 extern "C" __attribute__((visibility("default")))
 void PhysicalSnow_SetWorldSnowEnabled(bool enabled) { physical_snow::set_enabled(enabled); }
+extern "C" __attribute__((visibility("default")))
+void PhysicalSnow_SetWeatherMultiplier(float multiplier) { physical_snow::set_weather_multiplier(multiplier); }
 extern "C" __attribute__((visibility("default")))
 void PhysicalSnow_UpdateWorldArea(float x, float y, float radius, float delta_seconds,
                                   float exposure, bool snowing, bool warm_weather) {
