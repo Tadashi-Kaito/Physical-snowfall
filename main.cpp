@@ -28,7 +28,7 @@ struct SnowSurfacePatch {
     unsigned char surface = 0;
     bool valid = false;
 };
-constexpr unsigned int kMaxSurfacePatches = 768;
+constexpr unsigned int kMaxSurfacePatches = 2048;
 RwIm3DVertex g_snowVertices[kMaxSurfacePatches * 6]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
@@ -64,7 +64,7 @@ void SetPatchGeometry(SnowSurfacePatch& patch, const CVector& center, const CVec
     if (tl < 0.001f) return;
     t.x/=tl; t.y/=tl; t.z/=tl;
     const CVector b(n.y*t.z-n.z*t.y, n.z*t.x-n.x*t.z, n.x*t.y-n.y*t.x);
-    constexpr float h=0.78f;
+    constexpr float h=1.0f;
     patch.center=center; patch.normal=n;
     patch.vertices[0]=CVector(center.x-t.x*h-b.x*h,center.y-t.y*h-b.y*h,center.z-t.z*h-b.z*h);
     patch.vertices[1]=CVector(center.x+t.x*h-b.x*h,center.y+t.y*h-b.y*h,center.z+t.z*h-b.z*h);
@@ -98,10 +98,11 @@ void DrawSnowSurfacePatches(bool fromIdle) {
         const float dy = patch.center.y - camera.y;
         const float dz = patch.center.z - camera.z;
         if (dx * dx + dy * dy + dz * dz > 55.0f * 55.0f) continue;
+        // Static winter base layer: detected exposed surfaces are snow-covered
+        // immediately. Dynamic depth only changes the opacity slightly.
         const float depth = PhysicalSnow_GetSurfaceSnowDepth(patch.center.x, patch.center.y, patch.center.z);
-        if (depth < 0.0005f) continue;
         const unsigned char alpha = static_cast<unsigned char>(
-            std::max(35.0f, std::min(225.0f, 35.0f + depth * 190.0f)));
+            std::max(135.0f, std::min(225.0f, 150.0f + depth * 75.0f)));
         constexpr int order[6] = {0,1,2,0,2,3};
         constexpr float uv[4][2] = {{0,0},{1,0},{1,1},{0,1}};
         for (int v=0; v<6; ++v) {
@@ -232,8 +233,8 @@ bool CanHoldSnow(unsigned char surface) {
 void SampleGroundSnow(const CVector& cameraPosition, float dt) {
     constexpr int kGridSide = 7;
     constexpr int kGridCount = kGridSide * kGridSide;
-    constexpr int kSamplesPerUpdate = 4;
-    constexpr float kSpacing = 1.5f;
+    constexpr int kSamplesPerUpdate = 12;
+    constexpr float kSpacing = 2.0f;
 
     for (int i = 0; i < kSamplesPerUpdate; ++i) {
         const unsigned int index = g_surfaceSampleIndex++ % kGridCount;
@@ -256,7 +257,10 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         const CVector& hitPosition = hitPoint.GetPosition();
         if (!std::isfinite(hitPosition.x) || !std::isfinite(hitPosition.y) ||
             !std::isfinite(hitPosition.z)) continue;
-        PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, hitPosition.z, dt, exposure);
+        if (SnowGui::IsSnowfallEnabled())
+            PhysicalSnow_AccumulateSurface(hitPosition.x, hitPosition.y, hitPosition.z, dt, exposure);
+        // Remember exposed surfaces even with snowfall particles disabled: the
+        // winter-map base coating is independent from the snowfall toggle.
         RememberSurfacePointPatch(hitPosition, hitNormal, hitPoint.GetSurfaceTypeA());
     }
 
@@ -287,7 +291,8 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
                 !std::isfinite(point.z)) continue;
             // Side-facing surfaces collect more slowly than upward-facing ground.
             constexpr float kSideExposure = 0.22f;
-            PhysicalSnow_AccumulateSurface(point.x, point.y, point.z, dt, kSideExposure);
+            if (SnowGui::IsSnowfallEnabled())
+                PhysicalSnow_AccumulateSurface(point.x, point.y, point.z, dt, kSideExposure);
             RememberSurfacePointPatch(point, normal, hitPoint.GetSurfaceTypeA());
         }
 }
@@ -300,13 +305,12 @@ void UpdateWorldSnow(CCamera* camera) {
     const float frameDt = CTimer::GetTimeStepInSeconds();
     if (!std::isfinite(frameDt) || frameDt <= 0.0f) return;
     g_worldSnowUpdateAccumulator += std::min(frameDt, 0.1f);
-    if (g_worldSnowUpdateAccumulator < 0.5f) return;
+    if (g_worldSnowUpdateAccumulator < 0.25f) return;
 
-    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.5f);
+    const float updateDt = std::min(g_worldSnowUpdateAccumulator, 0.25f);
     g_worldSnowUpdateAccumulator = 0.0f;
     PhysicalSnow_SetWeatherMultiplier(SnowGui::GetWorldSnowMultiplier());
-    if (SnowGui::IsSnowfallEnabled())
-        SampleGroundSnow(*position, updateDt);
+    SampleGroundSnow(*position, updateDt);
 }
 
 } // namespace
