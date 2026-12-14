@@ -2,27 +2,40 @@
 
 **Author: Damz**
 
-Target: GTA SA Android 2.10 (64-bit ARM64), intended for AML integration.
+Target build: GTA SA Android 2.10, ARM64 (`arm64-v8a`), AML plugin scaffold.
 
-## Planned features
+## Current implementation
 
-- Adjustable snowfall density.
-- Gradual snow accumulation on roads, dirt roads, vegetation, buildings, and vehicles.
-- Vehicle tire tracks through accumulated snow.
-- Performance-conscious simulation and rendering.
-- In-game GUI controls.
+- AML shared-library target: `libPhysicalSnow.so`.
+- ImGui-based in-game control window.
+- Screen-space snowfall overlay with a fixed pool of 220 flakes.
+- Snowfall enable/disable checkbox.
+- Adjustable snowfall density and wind direction.
+- Frame-time delta is clamped to reduce large simulation jumps after pauses.
 
-## Build status
+## Not implemented yet
 
-This repository contains an initial native simulation core and an Android ARM64 build workflow. The produced `libPhysicalSnowCore.so` is a **development core library, not an installable AML plugin**.
+The current version is an early visual prototype, not the complete physical snow system.
 
-A game-ready release still requires the matching AML SDK headers/API, GTA SA 2.10 ARM64 hooks, rendering integration, GUI integration, and testing on the target game/device.
+- Snow does **not** accumulate on roads, dirt roads, trees, buildings, or vehicles.
+- No persistent surface snow state is connected to GTA world geometry.
+- Vehicle tire tracks are not implemented.
+- Snowfall is drawn in screen space; it is not world-positioned and will not behave like weather particles attached to the 3D scene.
+- No in-game runtime/device compatibility test has been completed.
 
-## Build
+## Build and artifact
 
-1. Open the **Actions** tab.
-2. Select **Build Android ARM64 core**.
-3. Press **Run workflow**.
-4. Download the artifact named `PhysicalSnowCore-android-arm64` after the run succeeds.
+GitHub Actions builds the ARM64 AML shared library using Android NDK r27c. A successful workflow means the source compiled and the artifact was packaged; it does not prove that the plugin loads or behaves correctly in the target game.
 
-GitHub Actions downloads the Android NDK on its hosted runner; no local NDK upload is required.
+1. Open the repository's **Actions** tab.
+2. Select the latest successful **Build Physical Snow AML ARM64** run for `aml-plugin-integration`.
+3. Download the `PhysicalSnow-AML-Android-2.10-ARM64` artifact.
+4. Extract the archive to obtain `libPhysicalSnow.so`.
+
+Do not treat this prototype as a complete release until it has been installed and tested with the exact GTA SA 2.10 ARM64 and AML setup.
+
+## Technical notes
+
+- The native accumulation simulation in `src/snow_core.cpp` is currently isolated core code. It is not connected to GTA's weather, world surfaces, vehicle rendering, or persistence.
+- The build workflow fetches AML template dependencies at build time. For reproducible release builds, those upstream dependencies should be pinned to a reviewed commit.
+- The legacy CMake target builds `PhysicalSnowCore` only; it is not the AML plugin target. Use the GitHub Actions ndk-build workflow for the AML ARM64 prototype.
