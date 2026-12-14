@@ -2,45 +2,21 @@
 
 **Author: Damz**
 
-Target build: GTA SA Android 2.10, ARM64 (`arm64-v8a`), AML plugin scaffold.
+Target: GTA SA Android 2.10 ARM64 with AML.
 
-## Current implementation
+## Implemented prototype pieces
+- AML plugin scaffold and ImGui in-game controls.
+- Screen-space snowfall using a fixed particle pool.
+- Adjustable snowfall density, flake size and wind.
+- Draggable translucent snowflake launcher.
+- Fixed-memory spatial snow-depth cache (4096 cells, 1 world-unit grid).
+- Gradual accumulation/melting API and world-coordinate depth query.
+- Tire-track compression accepts the width of each individual tire; call separately for each wheel path.
+- Footprint compression uses independently supplied foot width, length and heading, so footprints need not use one fixed universal size.
+- No external texture files are required by this prototype; particles and launcher are drawn procedurally.
 
-- AML shared-library target: `libPhysicalSnow.so`.
-- ImGui-based in-game control window.
-- Screen-space snowfall overlay with a fixed pool of 900 flakes.
-- Snowfall enable/disable checkbox.
-- Adjustable snowfall density (0–2x), flake size, and wind direction.
-- Compact draggable snowflake-icon launcher for opening/closing the settings window.
-- Fixed-memory spatial snow-depth model using 8-world-unit cells and a bounded 4096-cell cache.
-- World-area accumulation/melting API, world-coordinate depth query, and tire-track compression API.
-- No external textures are required by the current prototype; snow particles and launcher icon are drawn procedurally.
+## Not yet connected to GTA world
+The current game-facing update/render hooks have not yet been integrated. Therefore this build does not yet visibly cover roads, dirt roads, trees, buildings, vehicles, or show footprints/tire tracks in-game. GTA ped models and vehicle wheel dimensions must be measured/read from their actual model data or runtime collision/wheel data and passed into the APIs. No fixed size is assumed for every vehicle or pedestrian. The model cache is bounded and not persistent across sessions.
 
-## Not implemented / not yet integrated
-
-This is an incremental prototype, not the complete physical snow system.
-
-- The spatial snow model is not yet called by GTA's player/world update hooks.
-- No snow is currently rendered onto roads, dirt roads, trees, buildings, or vehicles.
-- Vehicle tire-track data can be stamped into the spatial model, but vehicle positions/wheel paths are not yet supplied by GTA hooks and no tracks are rendered.
-- Snowfall is currently drawn in screen space; it is not world-positioned.
-- No persistent save/load of accumulated snow is implemented.
-- No in-game runtime/device compatibility test has been completed.
-
-## Build and artifact
-
-GitHub Actions builds the ARM64 AML shared library using Android NDK r27c. A successful workflow means the source compiled and the artifact was packaged; it does not prove that the plugin loads or behaves correctly in the target game.
-
-1. Open the repository's **Actions** tab.
-2. Select the latest successful **Build Physical Snow AML ARM64** run for `aml-plugin-integration`.
-3. Download the `PhysicalSnow-AML-Android-2.10-ARM64` artifact.
-4. Extract the archive to obtain `libPhysicalSnow.so`.
-
-Do not treat this prototype as a complete release until it has been installed and tested with the exact GTA SA 2.10 ARM64 and AML setup.
-
-## Technical notes
-
-- The spatial core is a bounded fixed-memory cache. It is designed for incremental integration and may evict older cells when the cache fills.
-- GTA world hooks and RenderWare surface/material integration still need to be verified against the exact Android plugin-sdk revision before any world rendering is enabled.
-- The build workflow fetches AML template dependencies at build time. For reproducible release builds, those upstream dependencies should be pinned to a reviewed commit.
-- The legacy CMake target builds `PhysicalSnowCore` only; it is not the AML plugin target. Use the GitHub Actions ndk-build workflow for the AML ARM64 prototype.
+## Build
+Use the GitHub Actions workflow **Build Physical Snow AML ARM64** on branch `aml-plugin-integration`. A successful compile does not by itself confirm in-game loading or visual integration.
