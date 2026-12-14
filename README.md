@@ -8,7 +8,10 @@ Target: GTA SA Android 2.10 ARM64 with AML.
 
 - Lightweight screen-space falling snow.
 - Snowfall density control (off to heavy).
-- Flake size and wind controls.
+- Flake size control.
+- Automatic weather gating for cloudy, rainy, thunderstorm, and foggy game weather.
+- Automatic wind direction and strength sampled from GTA SA weather state with smoothed transitions.
+- Live weather and wind indicators in the compact settings panel.
 - Small translucent draggable snowflake launcher.
 - The settings menu stays closed at startup and opens/closes only when the launcher is tapped.
 - Fixed particle pool (300 flakes maximum) with no per-frame heap allocation.
