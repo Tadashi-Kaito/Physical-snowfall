@@ -12,6 +12,7 @@
 #include "src/snow_gui.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace {
 float g_worldSnowUpdateAccumulator = 0.0f;
