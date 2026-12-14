@@ -48,6 +48,7 @@ uint32_t g_powderSeed = 0x51A7u;
 RwIm3DVertex g_snowVertices[(kMaxSurfacePatches + kMaxPowderParticles) * 6]{};
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
+float g_surfaceDebugTimer = 0.0f;
 
 RwTexture* g_snowTexture = nullptr;
 float g_textureRetryTimer = 0.0f;
@@ -159,6 +160,7 @@ void DrawSnowSurfacePatches(bool fromIdle) {
     EnsureSnowTexture();
     RwIm3DVertex* vertices = g_snowVertices;
     unsigned int count = 0;
+    unsigned int visiblePatches = 0;
     const CVector& camera = TheCamera.GetPosition();
     const float renderDistance = std::min(GetSnowRenderDistance(), 110.0f);
     const float renderDistanceSq = renderDistance * renderDistance;
@@ -181,7 +183,7 @@ void DrawSnowSurfacePatches(bool fromIdle) {
             const int corner=order[v];
             RwIm3DVertex& out=vertices[count++];
             const CVector& p=patch.vertices[corner];
-            out.x=p.x+patch.normal.x*0.025f; out.y=p.y+patch.normal.y*0.025f; out.z=p.z+patch.normal.z*0.025f;
+            out.x=p.x+patch.normal.x*0.075f; out.y=p.y+patch.normal.y*0.075f; out.z=p.z+patch.normal.z*0.075f;
             out.normal.x=patch.normal.x; out.normal.y=patch.normal.y; out.normal.z=patch.normal.z;
             out.r=255; out.g=255; out.b=255; out.a=alpha;
             out.u=uv[corner][0]; out.v=uv[corner][1];
@@ -210,6 +212,13 @@ void DrawSnowSurfacePatches(bool fromIdle) {
             out.r = 245; out.g = 248; out.b = 255; out.a = a;
             out.u = particleUv[corner][0]; out.v = particleUv[corner][1];
         }
+    }
+    g_surfaceDebugTimer += std::max(0.0f, std::min(CTimer::GetTimeStepInSeconds(), 0.25f));
+    if (g_surfaceDebugTimer >= 8.0f) {
+        g_surfaceDebugTimer = 0.0f;
+        logger->Info("Snow surface diagnostics: patches=%u visible=%u vertices=%u texture=%s",
+                     g_nextSurfacePatch < kMaxSurfacePatches ? g_nextSurfacePatch : kMaxSurfacePatches,
+                     visiblePatches, count, g_snowTexture ? "loaded" : "fallback");
     }
     if (count == 0) return;
 
