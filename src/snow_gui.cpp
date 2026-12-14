@@ -11,6 +11,16 @@ namespace {
     bool g_menu_open = true;
     float g_wind = 0.12f;
     float g_flake_scale = 1.0f;
+    bool g_random_storms = true;
+    float g_storm_frequency = 1.0f; // 0.5 = rare, 1 = normal, 2 = frequent
+    float g_storm_strength = 1.0f;
+    enum class StormPhase { Calm, Warning, Active, Fading };
+    StormPhase g_storm_phase = StormPhase::Calm;
+    float g_storm_timer = 240.0f;
+    float g_storm_duration = 90.0f;
+    float g_storm_peak = 1.7f;
+    float g_storm_wind = 0.0f;
+    float g_storm_blend = 0.0f;
     bool g_launcher_dragged = false;
 
     // Fixed-size particle pool: no per-frame heap allocations.
@@ -34,6 +44,51 @@ namespace {
         g_initialized = true;
     }
 
+    void UpdateStorm(float dt) {
+        if (!g_random_storms) {
+            g_storm_phase = StormPhase::Calm;
+            g_storm_blend = 0.0f;
+            g_storm_wind = 0.0f;
+            return;
+        }
+        g_storm_timer -= dt;
+        switch (g_storm_phase) {
+        case StormPhase::Calm:
+            if (g_storm_timer <= 0.0f) {
+                g_storm_phase = StormPhase::Warning;
+                g_storm_timer = 18.0f + Random01() * 22.0f;
+                g_storm_peak = (1.35f + Random01() * 0.65f) * g_storm_strength;
+                g_storm_duration = 55.0f + Random01() * 105.0f;
+                g_storm_wind = (Random01() < 0.5f ? -1.0f : 1.0f) *
+                               (0.18f + Random01() * 0.32f);
+            }
+            break;
+        case StormPhase::Warning:
+            g_storm_blend = std::min(0.22f, g_storm_blend + dt * 0.012f);
+            if (g_storm_timer <= 0.0f) {
+                g_storm_phase = StormPhase::Active;
+                g_storm_timer = g_storm_duration;
+            }
+            break;
+        case StormPhase::Active:
+            g_storm_blend = std::min(1.0f, g_storm_blend + dt * 0.10f);
+            if (g_storm_timer <= 0.0f) {
+                g_storm_phase = StormPhase::Fading;
+                g_storm_timer = 25.0f + Random01() * 25.0f;
+            }
+            break;
+        case StormPhase::Fading:
+            g_storm_blend = std::max(0.0f, g_storm_blend - dt * 0.035f);
+            if (g_storm_timer <= 0.0f) {
+                g_storm_phase = StormPhase::Calm;
+                g_storm_timer = (150.0f + Random01() * 270.0f) /
+                                std::max(0.5f, std::min(2.0f, g_storm_frequency));
+                g_storm_wind = 0.0f;
+            }
+            break;
+        }
+    }
+
     void DrawSnowfall() {
         if (!g_enabled) return;
         ImGuiIO& io = ImGui::GetIO();
@@ -42,15 +97,20 @@ namespace {
         if (width <= 1.0f || height <= 1.0f) return;
         if (!g_initialized) Initialize();
 
-        const float intensity = std::max(0.0f, std::min(2.0f, PhysicalSnow_GetSnowfall()));
-        const int active = static_cast<int>(std::max(0.0f, std::min(1.0f, intensity / 2.0f)) * kMaxFlakes);
         const float dt = std::max(0.0f, std::min(io.DeltaTime, 0.05f));
+        UpdateStorm(dt);
+        const float base = PhysicalSnow_GetSnowfall();
+        const float stormBoost = g_storm_phase == StormPhase::Active
+            ? (g_storm_peak - 1.0f) * g_storm_blend
+            : (g_storm_phase == StormPhase::Fading ? 0.55f * g_storm_blend : 0.0f);
+        const float intensity = std::max(0.0f, std::min(2.0f, base * (1.0f + stormBoost)));
+        const int active = static_cast<int>(std::max(0.0f, std::min(1.0f, intensity / 2.0f)) * kMaxFlakes);
         ImDrawList* draw = ImGui::GetBackgroundDrawList();
 
         for (int i = 0; i < active; ++i) {
             Flake& f = g_flakes[i];
             f.y += f.speed * dt * (0.65f + std::min(intensity, 2.0f) * 0.45f);
-            f.x += (g_wind + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;
+            f.x += (g_wind + g_storm_wind * g_storm_blend + std::sin(f.phase + f.y * 8.0f) * f.drift) * dt;
             if (f.y > 1.02f) { f.y = -0.02f; f.x = Random01(); }
             if (f.x < -0.02f) f.x = 1.02f;
             if (f.x > 1.02f) f.x = -0.02f;
@@ -138,10 +198,20 @@ void Draw() {
                 PhysicalSnow_SetSnowfall(amount);
             ImGui::SliderFloat("Flake size", &g_flake_scale, 0.5f, 2.5f, "%.2f");
             ImGui::SliderFloat("Wind", &g_wind, -0.8f, 0.8f, "%.2f");
+            ImGui::Separator();
+            ImGui::TextUnformatted("Dynamic weather");
+            ImGui::Checkbox("Random snowstorms", &g_random_storms);
+            ImGui::SliderFloat("Storm frequency", &g_storm_frequency, 0.5f, 2.0f, "%.1fx");
+            ImGui::SliderFloat("Storm strength", &g_storm_strength, 0.6f, 1.4f, "%.1fx");
+            const char* stormLabel = "Calm";
+            if (g_storm_phase == StormPhase::Warning) stormLabel = "Wind picking up";
+            else if (g_storm_phase == StormPhase::Active) stormLabel = "SNOWSTORM";
+            else if (g_storm_phase == StormPhase::Fading) stormLabel = "Storm fading";
+            ImGui::Text("Weather: %s", stormLabel);
             ImGui::Text("Visible flakes: %d / %d",
                         static_cast<int>(std::max(0.0f, std::min(1.0f, PhysicalSnow_GetSnowfall() / 2.0f)) * kMaxFlakes), kMaxFlakes);
             ImGui::Separator();
-            ImGui::TextWrapped("This build renders screen-space snowfall. World snow coverage, vehicle accumulation and tire tracks are not implemented yet.");
+            ImGui::TextWrapped("Random storms change snowfall density and wind. World snow coverage, vehicle accumulation and tire tracks are not implemented yet.");
         }
         ImGui::End();
     }
