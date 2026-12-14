@@ -23,8 +23,9 @@ The runtime texture path is resolved from AML's Android game-files directory:
 - Screen-space snowfall with a fixed particle pool and density/size/wind controls.
 - Fixed-memory 3D snow-depth cache.
 - Static winter base coating is now separate from snowfall accumulation: detected exposed surfaces render snow immediately, even when falling particles are disabled.
-- Time-sliced collision sampling has been increased to 12 vertical samples per 0.25-second update, plus a small horizontal sample fan for side-facing surfaces.
-- The local patch pool is bounded at 2,048 surfaces; the base coating is drawn with a minimum opacity, while physical depth only modulates its appearance.
+- Time-sliced collision sampling now scans a 9x9 local grid (16 vertical rays per 0.25-second update) and samples side-facing prop surfaces in eight directions at two height bands.
+- Surface patches are smaller to reduce spill-over on narrow props; the pool remains bounded at 2,048 surfaces.
+- Rendering distance now follows GTA's live far-clip setting (`CDraw::ms_fFarClipZ`) instead of a fixed 55m radius.
 - Vertical collision queries originate above the camera and stop at the first collision, so overhead bridges/roofs can occlude the ground below them.
 - RenderWare snow surface overlay is drawn at frame end; memory and collision work remain bounded.
 
