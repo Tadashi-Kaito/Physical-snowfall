@@ -139,6 +139,16 @@ void update_world_area(float world_x, float world_y, float radius,
     }
 }
 
+void accumulate_surface(float world_x, float world_y, float delta_seconds, float exposure) {
+    if (!settings.enabled || !std::isfinite(world_x) || !std::isfinite(world_y)) return;
+    const float dt = clampf(delta_seconds, 0.0f, 0.25f);
+    const float exposed = clampf(exposure, 0.0f, 1.0f);
+    if (dt <= 0.0f || exposed <= 0.0f) return;
+    SnowCell& cell = find_cell(cell_coord(world_x), cell_coord(world_y), true);
+    cell.depth = clampf(cell.depth + settings.snowfall_rate * settings.weather_multiplier *
+                        settings.accumulation_rate * exposed * dt, 0.0f, kMaxDepth);
+}
+
 float get_world_snow_depth(float world_x, float world_y) {
     if (!std::isfinite(world_x) || !std::isfinite(world_y)) return 0.0f;
     const SnowCell& cell = find_cell(cell_coord(world_x), cell_coord(world_y), false);
@@ -201,6 +211,10 @@ extern "C" __attribute__((visibility("default")))
 void PhysicalSnow_UpdateWorldArea(float x, float y, float radius, float delta_seconds,
                                   float exposure, bool snowing, bool warm_weather) {
     physical_snow::update_world_area(x, y, radius, delta_seconds, exposure, snowing, warm_weather);
+}
+extern "C" __attribute__((visibility("default")))
+void PhysicalSnow_AccumulateSurface(float x, float y, float dt, float exposure) {
+    physical_snow::accumulate_surface(x, y, dt, exposure);
 }
 extern "C" __attribute__((visibility("default")))
 float PhysicalSnow_GetWorldSnowDepth(float x, float y) {
