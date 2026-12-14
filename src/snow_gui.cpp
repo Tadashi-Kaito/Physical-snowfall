@@ -7,7 +7,6 @@
 
 namespace SnowGui {
 namespace {
-    bool g_open = true;
     bool g_enabled = true;
     float g_wind = 0.12f;
 
@@ -64,7 +63,7 @@ namespace {
 void Draw() {
     DrawSnowfall();
 
-    if (ImGui::Begin("Physical Snow - Damz", &g_open)) {
+    if (ImGui::Begin("Physical Snow - Damz")) {
         ImGui::TextUnformatted("GTA SA Android 2.10 | ARM64");
         ImGui::Checkbox("Enable snowfall", &g_enabled);
         float amount = PhysicalSnow_GetSnowfall();
