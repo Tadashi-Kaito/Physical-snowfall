@@ -8,7 +8,7 @@
 namespace SnowGui {
 namespace {
     bool g_enabled = true;
-    bool g_menu_open = true;
+    bool g_menu_open = false;
     float g_wind = 0.12f;
     float g_flake_scale = 1.0f;
     bool g_random_storms = false;
