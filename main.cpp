@@ -84,7 +84,7 @@ void DrawSnowSurfacePatches() {
     if (count == 0) return;
 
     RwRaster* oldTexture = nullptr;
-    RwBool oldZTest = TRUE, oldZWrite = TRUE, oldVertexAlpha = FALSE;
+    RwBool oldZTest = 1, oldZWrite = 1, oldVertexAlpha = 0;
     RwBlendFunction oldSrc = rwBLENDSRCALPHA, oldDst = rwBLENDINVSRCALPHA;
     RwCullMode oldCull = rwCULLMODECULLBACK;
     RwRenderStateGet(rwRENDERSTATETEXTURERASTER, &oldTexture);
@@ -96,8 +96,8 @@ void DrawSnowSurfacePatches() {
     RwRenderStateGet(rwRENDERSTATECULLMODE, &oldCull);
 
     RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
-    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
-    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)(intptr_t)1);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)(intptr_t)0);
     RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
     RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
     RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
