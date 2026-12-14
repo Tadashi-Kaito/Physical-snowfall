@@ -3,7 +3,7 @@ name: Build Physical Snow AML ARM64
 on:
   workflow_dispatch:
   push:
-    branches: [ main, aml-plugin-integration ]
+    branches: [ main, aml-plugin-integration, snowfall-only ]
 
 jobs:
   build:
@@ -26,25 +26,13 @@ jobs:
           ndk-version: r27c
           add-to-path: true
 
-      - name: Build AML plugin (ARM64)
+      - name: Build AML snowfall-only plugin (ARM64)
         run: |
           "$ANDROID_NDK_HOME/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=./Android.mk NDK_APPLICATION_MK=./Application.mk NDK_DEBUG=0
 
       - name: Upload AML plugin
         uses: actions/upload-artifact@v4
         with:
-          name: PhysicalSnow-AML-Android-2.10-ARM64
+          name: PhysicalSnowfall-AML-Android-2.10-ARM64
           path: libs/arm64-v8a/libPhysicalSnow.so
-          if-no-files-found: error
-
-      - name: Stage DamzMods texture assets
-        run: |
-          mkdir -p dist/DamzMods
-          cp -a DamzMods/. dist/DamzMods/
-
-      - name: Upload DamzMods texture assets
-        uses: actions/upload-artifact@v4
-        with:
-          name: PhysicalSnow-DamzMods-Assets
-          path: dist/**
           if-no-files-found: error
