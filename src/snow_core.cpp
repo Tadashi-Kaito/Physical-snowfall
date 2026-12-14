@@ -19,6 +19,7 @@ struct Settings {
 struct SnowCell {
     int x = 0;
     int y = 0;
+    int z = 0;
     float depth = 0.0f;
     uint32_t stamp = 0;
     bool occupied = false;
@@ -33,9 +34,10 @@ float clampf(float v, float lo, float hi) {
 int cell_coord(float world) {
     return static_cast<int>(std::floor(world / kCellSize));
 }
-uint32_t hash_cell(int x, int y) {
+uint32_t hash_cell(int x, int y, int z) {
     uint32_t h = static_cast<uint32_t>(x) * 0x8DA6B343u;
     h ^= static_cast<uint32_t>(y) * 0xD8163841u;
+    h ^= static_cast<uint32_t>(z) * 0xCB1AB31Fu;
     h ^= h >> 13;
     h *= 0x85EBCA6Bu;
     h ^= h >> 16;
@@ -43,13 +45,13 @@ uint32_t hash_cell(int x, int y) {
 }
 
 // Four-way set-associative cache avoids broken probe chains after eviction.
-SnowCell* find_cell(int x, int y, bool create) {
-    const uint32_t base = hash_cell(x, y) * 4u;
+SnowCell* find_cell(int x, int y, int z, bool create) {
+    const uint32_t base = hash_cell(x, y, z) * 4u;
     SnowCell* empty = nullptr;
     SnowCell* oldest = &cells[base];
     for (uint32_t i = 0; i < 4; ++i) {
         SnowCell& cell = cells[base + i];
-        if (cell.occupied && cell.x == x && cell.y == y) {
+        if (cell.occupied && cell.x == x && cell.y == y && cell.z == z) {
             cell.stamp = ++clock_stamp;
             return &cell;
         }
@@ -61,7 +63,7 @@ SnowCell* find_cell(int x, int y, bool create) {
     }
     if (!create) return nullptr;
     SnowCell* target = empty ? empty : oldest;
-    *target = {x, y, 0.0f, ++clock_stamp, true};
+    *target = {x, y, z, 0.0f, ++clock_stamp, true};
     return target;
 }
 void compress_area(float center_x, float center_y, float radius_x, float radius_y,
@@ -90,7 +92,7 @@ void compress_area(float center_x, float center_y, float radius_x, float radius_
             const float ellipse = (local_x * local_x) / (rx * rx) +
                                   (local_y * local_y) / (ry * ry);
             if (ellipse > 1.0f) continue;
-            SnowCell* cell = find_cell(cx, cy, false);
+            SnowCell* cell = find_cell(cx, cy, 0, false);
             if (cell) cell->depth *= (1.0f - amount);
         }
     }
@@ -127,7 +129,7 @@ void update_world_area(float world_x, float world_y, float radius,
             const float dy = sy - world_y;
             const float distance_sq = dx * dx + dy * dy;
             if (r > 0.0f && distance_sq > radius_sq) continue;
-            SnowCell* cell = find_cell(cx, cy, snowing || warm_weather);
+            SnowCell* cell = find_cell(cx, cy, 0, snowing || warm_weather);
             if (!cell) continue;
             const float factor = r > 0.0f
                 ? 1.0f - clampf(std::sqrt(distance_sq) / r, 0.0f, 1.0f) : 1.0f;
@@ -141,20 +143,27 @@ void update_world_area(float world_x, float world_y, float radius,
     }
 }
 
-void accumulate_surface(float world_x, float world_y, float delta_seconds, float exposure) {
+void accumulate_surface(float world_x, float world_y, float world_z, float delta_seconds, float exposure) {
     if (!settings.enabled || !std::isfinite(world_x) || !std::isfinite(world_y)) return;
     const float dt = clampf(delta_seconds, 0.0f, 0.25f);
     const float exposed = clampf(exposure, 0.0f, 1.0f);
     if (dt <= 0.0f || exposed <= 0.0f) return;
-    SnowCell* cell = find_cell(cell_coord(world_x), cell_coord(world_y), true);
+    SnowCell* cell = find_cell(cell_coord(world_x), cell_coord(world_y), cell_coord(world_z), true);
     if (!cell) return;
     cell->depth = clampf(cell->depth + settings.snowfall_rate * settings.weather_multiplier *
                          settings.accumulation_rate * exposed * dt, 0.0f, kMaxDepth);
 }
 
+float get_surface_snow_depth(float world_x, float world_y, float world_z) {
+    if (!std::isfinite(world_x) || !std::isfinite(world_y) || !std::isfinite(world_z)) return 0.0f;
+    const SnowCell* cell = find_cell(cell_coord(world_x), cell_coord(world_y),
+                                     cell_coord(world_z), false);
+    return cell ? cell->depth : 0.0f;
+}
+
 float get_world_snow_depth(float world_x, float world_y) {
     if (!std::isfinite(world_x) || !std::isfinite(world_y)) return 0.0f;
-    const SnowCell* cell = find_cell(cell_coord(world_x), cell_coord(world_y), false);
+    const SnowCell* cell = find_cell(cell_coord(world_x), cell_coord(world_y), 0, false);
     return cell ? cell->depth : 0.0f;
 }
 
@@ -180,7 +189,7 @@ void stamp_tire_track(float start_x, float start_y, float end_x, float end_y,
         for (int side = -side_steps; side <= side_steps; ++side) {
             const float offset = static_cast<float>(side) * (width / (2.0f * side_steps));
             SnowCell* cell = find_cell(cell_coord(px + nx * offset),
-                                       cell_coord(py + ny * offset), false);
+                                       cell_coord(py + ny * offset), 0, false);
             if (cell) cell->depth *= (1.0f - amount);
         }
     }
@@ -216,8 +225,12 @@ void PhysicalSnow_UpdateWorldArea(float x, float y, float radius, float delta_se
     physical_snow::update_world_area(x, y, radius, delta_seconds, exposure, snowing, warm_weather);
 }
 extern "C" __attribute__((visibility("default")))
-void PhysicalSnow_AccumulateSurface(float x, float y, float dt, float exposure) {
-    physical_snow::accumulate_surface(x, y, dt, exposure);
+void PhysicalSnow_AccumulateSurface(float x, float y, float z, float dt, float exposure) {
+    physical_snow::accumulate_surface(x, y, z, dt, exposure);
+}
+extern "C" __attribute__((visibility("default")))
+float PhysicalSnow_GetSurfaceSnowDepth(float x, float y, float z) {
+    return physical_snow::get_surface_snow_depth(x, y, z);
 }
 extern "C" __attribute__((visibility("default")))
 float PhysicalSnow_GetWorldSnowDepth(float x, float y) {
