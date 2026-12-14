@@ -25,7 +25,7 @@ struct SnowSurfacePatch {
     unsigned char surface = 0;
     bool valid = false;
 };
-constexpr unsigned int kMaxSurfacePatches = 256;
+constexpr unsigned int kMaxSurfacePatches = 512;
 SnowSurfacePatch g_surfacePatches[kMaxSurfacePatches]{};
 unsigned int g_nextSurfacePatch = 0;
 
@@ -127,6 +127,7 @@ bool CanHoldSnow(unsigned char surface) {
     case SURFACE_TARMAC_REALLYFUCKED:
     case SURFACE_PAVEMENT:
     case SURFACE_PAVEMENT_FUCKED:
+    case SURFACE_PAINTED_GROUND:
     case SURFACE_GRAVEL:
     case SURFACE_FUCKED_CONCRETE:
     case SURFACE_GRASS_SHORT_LUSH:
@@ -140,12 +141,16 @@ bool CanHoldSnow(unsigned char surface) {
     case SURFACE_MEADOW:
     case SURFACE_WASTEGROUND:
     case SURFACE_WOODLANDGROUND:
+    case SURFACE_VEGETATION:
+    case SURFACE_FLOWERBED:
+    case SURFACE_HEDGE:
     case SURFACE_MUD_WET:
     case SURFACE_MUD_DRY:
     case SURFACE_DIRT:
     case SURFACE_DIRTTRACK:
     case SURFACE_ROCK_DRY:
     case SURFACE_ROCK_WET:
+    case SURFACE_CONCRETE_BEACH:
     case SURFACE_P_SAND:
     case SURFACE_P_SAND_DENSE:
     case SURFACE_P_SAND_COMPACT:
@@ -165,6 +170,24 @@ bool CanHoldSnow(unsigned char surface) {
     case SURFACE_P_DIRTROCKY:
     case SURFACE_P_DIRTWEEDS:
     case SURFACE_PARKGRASS:
+    case SURFACE_WOOD_SOLID:
+    case SURFACE_WOOD_THIN:
+    case SURFACE_WOOD_BENCH:
+    case SURFACE_FLOORBOARD:
+    case SURFACE_STAIRSWOOD:
+    case SURFACE_THICK_METAL_PLATE:
+    case SURFACE_CONTAINER:
+    case SURFACE_FLOORMETAL:
+    case SURFACE_FLOORCONCRETE:
+    case SURFACE_THIN_METAL_SHEET:
+    case SURFACE_P_BUSHY:
+    case SURFACE_P_BUSHYMIX:
+    case SURFACE_P_BUSHYDRY:
+    case SURFACE_P_BUSHYMID:
+    case SURFACE_P_FORESTSTUMPS:
+    case SURFACE_P_FORESTSTICKS:
+    case SURFACE_P_FORRESTLEAVES:
+    case SURFACE_P_FORRESTDRY:
         return true;
     default:
         return false;
@@ -185,7 +208,7 @@ void SampleGroundSnow(const CVector& cameraPosition, float dt) {
         const int gy = static_cast<int>(index / kGridSide) - kGridSide / 2;
         CVector start(cameraPosition.x + gx * kSpacing,
                       cameraPosition.y + gy * kSpacing,
-                      cameraPosition.z + 35.0f);
+                      cameraPosition.z + 80.0f);
         CColPoint hitPoint{};
         CEntity* hitEntity = nullptr;
         CStoredCollPoly storedPoly{};
